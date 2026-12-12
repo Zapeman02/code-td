@@ -63,7 +63,7 @@ export class GameClient {
     this.send({ type: "load", state });
   }
 
-  validate(source: string): Promise<{ errors: ValidationError[]; tokens: number; cost: number }> {
+  validate(source: string): Promise<{ errors: ValidationError[]; lines: number; cost: number }> {
     return this.request((reqId) => ({ type: "validate", reqId, source }));
   }
 
@@ -139,7 +139,7 @@ export class GameClient {
         this.onCommandResult?.(msg);
         return;
       case "validateResult":
-        this.resolve(msg.reqId, { errors: msg.errors, tokens: msg.tokens, cost: msg.cost });
+        this.resolve(msg.reqId, { errors: msg.errors, lines: msg.lines, cost: msg.cost });
         return;
       case "deployResult":
         this.resolve(msg.reqId, { ok: msg.ok, error: msg.error });

@@ -46,8 +46,11 @@ export class Turret {
   heat = 0;
   level = 0;
   cpuLevel = 0;
+  coolLevel = 0;
   totalSpent: number;
   code = DEFAULT_CODE;
+  /** Deployed during a wave; installed when the wave ends. */
+  queuedCode: string | null = null;
   stats: TurretStats;
   action: TurretAction = { kind: "none" };
   needsDecision = true;
@@ -83,6 +86,12 @@ export class Turret {
     if (distSq(e.x, e.y, this.x, this.y) > reach * reach) return false;
     if (this.width >= 360) return true;
     return Math.abs(angleDiff(this.angle, angleTo(this.x, this.y, e.x, e.y))) <= this.width / 2;
+  }
+
+  clearStall(): void {
+    this.action = { kind: "none" };
+    this.needsDecision = true;
+    this.stallLeft = 0;
   }
 
   resetForBuild(): void {

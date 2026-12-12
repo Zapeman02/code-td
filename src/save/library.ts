@@ -1,3 +1,5 @@
+import { migrateCode } from "../shared/migrateCode";
+
 export interface Snippet {
   name: string;
   source: string;
@@ -31,7 +33,7 @@ export class Library {
       if (!raw) return [];
       const data: unknown = JSON.parse(raw);
       if (!Array.isArray(data)) return [];
-      return data.filter(isSnippet);
+      return data.filter(isSnippet).map((s) => ({ ...s, source: migrateCode(s.source) }));
     } catch {
       return [];
     }

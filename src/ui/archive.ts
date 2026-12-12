@@ -3,7 +3,7 @@ import { button, el, setDisabled } from "./dom";
 
 export interface ArchiveTerminalLink {
   canLoad(): boolean;
-  load(source: string): void;
+  load(source: string, archiveName?: string): void;
 }
 
 export class Archive {
@@ -55,7 +55,7 @@ export class Archive {
       const row = el("div", "archive-row");
       const date = new Date(item.savedAt).toLocaleString();
       const load = button("LOAD", `archive-load-${i}`, () => {
-        this.terminal.load(item.source);
+        this.terminal.load(item.source, item.name);
         this.actions.loaded();
       });
       this.loadButtons.push(load);

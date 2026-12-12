@@ -35,7 +35,7 @@ export class FakeBrain implements Brain {
   validate(source: string): ValidationResult {
     return {
       errors: source.includes("def action") ? [] : [{ line: 1, col: 0, message: "Define action" }],
-      tokens: source.split(/\s+/).filter(Boolean).length,
+      lines: source.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length,
     };
   }
 

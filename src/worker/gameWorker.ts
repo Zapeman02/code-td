@@ -1,6 +1,6 @@
 import type { PyodideAPI } from "pyodide";
 import { PyBrain } from "../brain/pyBrain";
-import { DEPLOY_COST_PER_TOKEN, SELL_RATIO } from "../data/economy";
+import { SELL_RATIO } from "../data/economy";
 import { CPU_LEVELS } from "../data/towers";
 import { ENEMY_TYPES, TURRET_TYPES, UNLOCK_KEYS, type TurretType } from "../shared/codes";
 import { DT } from "../sim/constants";
@@ -65,11 +65,13 @@ function turretView(t: Turret): TurretView {
     level: t.level,
     cpuLevel: t.cpuLevel,
     cpuBudget: CPU_LEVELS[t.cpuLevel].budget,
+    coolLevel: t.coolLevel,
     state: turretState(t),
     lastDecision: t.lastDecision,
     lastOps: t.lastOps,
     totalSpent: t.totalSpent,
     sellValue: Math.floor(t.totalSpent * SELL_RATIO),
+    queued: t.queuedCode !== null,
   };
 }
 
@@ -119,6 +121,7 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
     speed,
     autoStart: w.autoStart,
     won: w.won,
+    errorPause: w.errorPause,
     unlocks: [...w.unlocks],
     turrets: w.turrets.map(turretView),
     enemyCount: w.enemies.length,
@@ -155,6 +158,11 @@ function frame(w: World, dt: number): void {
 
 function postSave(w: World): void {
   if (w.phase === "build") post({ type: "save", state: serializeWorld(w) });
+}
+
+function getTurretCode(w: World, id: number): string {
+  const t = w.getTurret(id);
+  return t ? (t.queuedCode ?? t.code) : "";
 }
 
 function clearBrain(w: World): void {
@@ -213,11 +221,17 @@ function handle(w: World, msg: ToWorker): void {
     case "upgradeCpu":
       replyAndSave(w, "upgradeCpu", w.upgradeCpu(msg.id));
       return;
+    case "upgradeCooling":
+      replyAndSave(w, "upgradeCooling", w.upgradeCooling(msg.id));
+      return;
     case "sell":
       replyAndSave(w, "sell", w.sellTurret(msg.id));
       return;
     case "startWave":
       reply("startWave", w.startWave());
+      return;
+    case "resume":
+      reply("resume", w.resume());
       return;
     case "stress":
       replaceWorld(buildStressWorld);
@@ -245,8 +259,8 @@ function handle(w: World, msg: ToWorker): void {
       replyAndSave(w, "buyUnlock", w.buyUnlock(msg.key));
       return;
     case "validate": {
-      const { cost, errors } = w.deployCost(msg.source);
-      post({ type: "validateResult", reqId: msg.reqId, errors, tokens: cost / DEPLOY_COST_PER_TOKEN, cost });
+      const { cost, lines, errors } = w.deployCost(msg.source);
+      post({ type: "validateResult", reqId: msg.reqId, errors, lines, cost });
       return;
     }
     case "deploy": {
@@ -256,7 +270,7 @@ function handle(w: World, msg: ToWorker): void {
       return;
     }
     case "getCode":
-      post({ type: "code", reqId: msg.reqId, source: w.getTurret(msg.id)?.code ?? "" });
+      post({ type: "code", reqId: msg.reqId, source: getTurretCode(w, msg.id) });
       return;
     case "init":
       return;

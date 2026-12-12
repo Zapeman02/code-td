@@ -44,10 +44,10 @@ export interface TurretDef {
   upgrades: readonly [UpgradeLevel, UpgradeLevel, UpgradeLevel];
 }
 
-export const COOL_RATE = 10;
 export const MAX_HEAT = 100;
 export const OVERHEAT_TIME = 3;
-export const OVERHEAT_RESET_HEAT = 50;
+/** Cooling is multiplied by this while the turret runs wait(). */
+export const WAIT_COOL_MUL = 2;
 export const TURRET_RADIUS = 22;
 export const AIM_TOLERANCE_DEG = 5;
 export const DEFAULT_WIDTH = 120;
@@ -62,6 +62,14 @@ export const SCAN_SPEED_MUL = 0.5;
 export const MIN_DECISION_INTERVAL = 0.1;
 export const ERROR_STALL = 1;
 export const CPU_STALL = 0.5;
+
+/** Heat removed per second. */
+export const COOLING_LEVELS: readonly { rate: number; cost: number }[] = [
+  { rate: 10, cost: 0 },
+  { rate: 15, cost: 120 },
+  { rate: 22, cost: 300 },
+  { rate: 30, cost: 600 },
+];
 
 export const CPU_LEVELS: readonly { budget: number; cost: number }[] = [
   { budget: 150, cost: 0 },

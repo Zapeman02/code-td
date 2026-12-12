@@ -1,4 +1,4 @@
-import { CPU_LEVELS, TURRETS, type TurretDef } from "../data/towers";
+import { COOLING_LEVELS, CPU_LEVELS, TURRETS, type TurretDef } from "../data/towers";
 import { computeStats } from "../sim/turret";
 import type { Snapshot, TurretState, TurretView } from "../worker/protocol";
 import { button, el, setDisabled, setText, toggleClass, turretName } from "./dom";
@@ -20,6 +20,7 @@ export interface PanelActions {
   close(): void;
   upgrade(id: number): void;
   upgradeCpu(id: number): void;
+  upgradeCooling(id: number): void;
   edit(id: number): void;
   sell(id: number): void;
 }
@@ -39,6 +40,7 @@ export class TurretPanel {
   private readonly decision = el("div", "panel-decision");
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly cpuBtn: HTMLButtonElement;
+  private readonly coolBtn: HTMLButtonElement;
   private readonly sellBtn: HTMLButtonElement;
   private currentId = -1;
 
@@ -58,10 +60,11 @@ export class TurretPanel {
     heatRow.append(el("small", undefined, "HEAT"), this.heat, this.state);
     this.upgradeBtn = button("", "btn-upgrade", () => this.actions.upgrade(this.currentId));
     this.cpuBtn = button("", "btn-cpu", () => this.actions.upgradeCpu(this.currentId));
-    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId));
+    this.coolBtn = button("", "btn-cooling", () => this.actions.upgradeCooling(this.currentId));
+    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId), "btn wide");
     this.sellBtn = button("", "btn-sell", () => this.actions.sell(this.currentId));
     const buttons = el("div", "panel-buttons");
-    buttons.append(this.upgradeBtn, this.cpuBtn, edit, this.sellBtn);
+    buttons.append(this.upgradeBtn, this.cpuBtn, this.coolBtn, this.sellBtn, edit);
     this.root.append(head, stats, heatRow, this.decision, buttons);
     parent.append(this.root);
   }
@@ -105,6 +108,14 @@ export class TurretPanel {
       const next = CPU_LEVELS[turret.cpuLevel + 1];
       setText(this.cpuBtn, `CPU ${next.budget} · ${next.cost}`);
       setDisabled(this.cpuBtn, snap.water < next.cost);
+    }
+    if (turret.coolLevel >= COOLING_LEVELS.length - 1) {
+      setText(this.coolBtn, "MAX COOLING");
+      setDisabled(this.coolBtn, true);
+    } else {
+      const next = COOLING_LEVELS[turret.coolLevel + 1];
+      setText(this.coolBtn, `COOLING ${next.rate}/S · ${next.cost}`);
+      setDisabled(this.coolBtn, snap.water < next.cost);
     }
     setText(this.sellBtn, `SELL · ${turret.sellValue}`);
   }

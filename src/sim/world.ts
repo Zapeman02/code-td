@@ -2,7 +2,7 @@ import type { Action, Brain, DecisionRequest, LogLine, ValidationError } from ".
 import { AMMO } from "../data/ammo";
 import {
   AUTO_START_DELAY,
-  DEPLOY_COST_PER_TOKEN,
+  DEPLOY_COST_PER_LINE,
   SELL_RATIO,
   START_HULL,
   START_WATER,
@@ -14,7 +14,7 @@ import { MAPS, type MapDef } from "../data/maps";
 import { ROUNDS } from "../data/rounds";
 import {
   AIM_TOLERANCE_DEG,
-  COOL_RATE,
+  COOLING_LEVELS,
   CPU_LEVELS,
   ERROR_STALL,
   MAX_HEAT,
@@ -23,8 +23,8 @@ import {
   MIN_DECISION_INTERVAL,
   MIN_RATE,
   MIN_WIDTH,
-  OVERHEAT_RESET_HEAT,
   OVERHEAT_TIME,
+  WAIT_COOL_MUL,
   SCAN_SPEED_MUL,
   TURRETS,
   TURRET_RADIUS,
@@ -66,6 +66,11 @@ function compactAlive(items: { alive: boolean }[]): void {
   }
   items.length = n;
 }
+export interface ErrorPause {
+  turretId: number;
+  text: string;
+}
+
 const OK: CommandResult = { ok: true };
 const fail = (error: string): CommandResult => ({ ok: false, error });
 
@@ -87,6 +92,7 @@ export class World {
   effects: Effect[] = [];
   logs: LogLine[] = [];
   events: GameEvent[] = [];
+  errorPause: ErrorPause | null = null;
 
   private nextEnemyId = 1;
   private nextTurretId = 1;
@@ -126,11 +132,12 @@ export class World {
     return { ok: true, turretId: turret.id };
   }
 
-  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; level: number; cpuLevel: number; code: string; totalSpent: number }): void {
+  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; level: number; cpuLevel: number; coolLevel?: number; code: string; totalSpent: number }): void {
     const t = new Turret(saved.id, TURRETS[saved.type], saved.x, saved.y);
     t.angle = saved.angle;
     t.level = saved.level;
     t.cpuLevel = saved.cpuLevel;
+    t.coolLevel = saved.coolLevel ?? 0;
     t.totalSpent = saved.totalSpent;
     t.code = saved.code;
     t.stats = computeStats(t.def, t.level);
@@ -169,6 +176,18 @@ export class World {
     return OK;
   }
 
+  upgradeCooling(id: number): CommandResult {
+    const t = this.getTurret(id);
+    if (!t) return fail("No such turret");
+    if (t.coolLevel >= COOLING_LEVELS.length - 1) return fail("Max cooling");
+    const cost = COOLING_LEVELS[t.coolLevel + 1].cost;
+    if (this.water < cost) return fail("Not enough water");
+    this.water -= cost;
+    t.coolLevel++;
+    t.totalSpent += cost;
+    return OK;
+  }
+
   sellTurret(id: number): CommandResult {
     const t = this.getTurret(id);
     if (!t) return fail("No such turret");
@@ -189,23 +208,59 @@ export class World {
     return OK;
   }
 
-  deployCost(source: string): { cost: number; errors: ValidationError[] } {
+  deployCost(source: string): { cost: number; lines: number; errors: ValidationError[] } {
     const v = this.brain.validate(source);
-    return { cost: v.tokens * DEPLOY_COST_PER_TOKEN, errors: v.errors };
+    return { cost: v.lines * DEPLOY_COST_PER_LINE, lines: v.lines, errors: v.errors };
   }
 
+  /** During a running wave the code is queued and installed when the wave ends. */
   deploy(id: number, source: string): CommandResult {
-    if (this.phase !== "build") return fail("Code can only be deployed between waves");
     const t = this.getTurret(id);
     if (!t) return fail("No such turret");
+    if (this.phase === "wave" && !this.errorPause) return this.queueDeploy(t, source);
+    if (this.phase !== "build" && !this.errorPause) return fail("Code can only be deployed between waves");
+    return this.installCode(t, source);
+  }
+
+  private queueDeploy(t: Turret, source: string): CommandResult {
+    if (source === t.code) {
+      t.queuedCode = null;
+      return OK;
+    }
+    const { errors } = this.deployCost(source);
+    if (errors.length > 0) return fail(errors[0].message);
+    t.queuedCode = source;
+    return OK;
+  }
+
+  private installCode(t: Turret, source: string): CommandResult {
+    t.queuedCode = null;
     if (source === t.code) return OK;
     const { cost, errors } = this.deployCost(source);
     if (errors.length > 0) return fail(errors[0].message);
     if (this.water < cost) return fail("Not enough water");
-    const installErrors = this.brain.install(id, source, CPU_LEVELS[t.cpuLevel].budget);
+    const installErrors = this.brain.install(t.id, source, CPU_LEVELS[t.cpuLevel].budget);
     if (installErrors.length > 0) return fail(installErrors[0].message);
     this.water -= cost;
     t.code = source;
+    if (this.errorPause) t.clearStall();
+    return OK;
+  }
+
+  private installQueued(): void {
+    for (const t of this.turrets) {
+      const source = t.queuedCode;
+      if (source === null) continue;
+      const cost = this.deployCost(source).cost;
+      const r = this.installCode(t, source);
+      if (r.ok) this.logs.push({ turretId: t.id, level: "info", text: `Queued code deployed (-${cost} water)` });
+      else this.logs.push({ turretId: t.id, level: "warn", text: `Queued deploy failed: ${r.error}` });
+    }
+  }
+
+  resume(): CommandResult {
+    if (!this.errorPause) return fail("Not paused");
+    this.errorPause = null;
     return OK;
   }
 
@@ -246,7 +301,7 @@ export class World {
       return;
     }
     const spawner = this.spawner;
-    if (!spawner) return;
+    if (!spawner || this.errorPause) return;
 
     this.time += DT;
 
@@ -304,6 +359,7 @@ export class World {
     this.phase = "build";
     this.projectiles = [];
     for (const t of this.turrets) t.resetForBuild();
+    this.installQueued();
     this.events.push({ type: "waveEnd", wave: this.wave });
     if (this.wave === WIN_WAVE && !this.won) {
       this.won = true;
@@ -314,7 +370,8 @@ export class World {
   }
 
   private updateTurret(t: Turret): void {
-    t.heat = Math.max(0, t.heat - COOL_RATE * DT);
+    const waiting = t.action.kind === "wait" && t.overheatLeft <= 0;
+    t.heat = Math.max(0, t.heat - COOLING_LEVELS[t.coolLevel].rate * (waiting ? WAIT_COOL_MUL : 1) * DT);
     t.cooldownLeft = Math.max(0, t.cooldownLeft - DT);
     t.sinceDecision += DT;
     if (t.overheatLeft > 0) {
@@ -421,8 +478,8 @@ export class World {
     t.cooldownLeft = t.stats.cooldown / rate;
     if (t.heat >= MAX_HEAT) {
       t.overheatLeft = OVERHEAT_TIME;
-      t.heat = OVERHEAT_RESET_HEAT;
-      this.logs.push({ turretId: t.id, level: "warn", text: "Overheated! Cooling down 3s" });
+      t.heat = MAX_HEAT;
+      this.logs.push({ turretId: t.id, level: "warn", text: `Overheated! Stopped for ${OVERHEAT_TIME}s` });
     }
     this.effects.push({ kind: "muzzle", x1: t.x, y1: t.y, x2: ax, y2: ay });
     const s = t.stats;
@@ -552,6 +609,7 @@ export class World {
       y: t.y,
       angle: t.angle,
       heat: t.heat,
+      cooling: COOLING_LEVELS[t.coolLevel].rate,
       level: t.level,
       enemies: t.visible
         .filter((e) => e.alive)
@@ -571,6 +629,7 @@ export class World {
     }));
     const result = this.brain.decide(requests);
     this.logs.push(...result.logs);
+    for (const l of result.logs) if (l.level === "error") this.pauseOnError(l.turretId, l.text);
     for (const d of result.decisions) {
       const t = this.getTurret(d.turretId);
       if (!t) continue;
@@ -582,8 +641,13 @@ export class World {
     }
   }
 
+  private pauseOnError(turretId: number, text: string): void {
+    if (this.phase === "wave" && !this.errorPause) this.errorPause = { turretId, text };
+  }
+
   private stallWithError(t: Turret, text: string): void {
     this.logs.push({ turretId: t.id, level: "error", text });
+    this.pauseOnError(t.id, text);
     t.stallLeft = ERROR_STALL;
     t.action = { kind: "error", stall: ERROR_STALL };
     t.lastDecision = "error";

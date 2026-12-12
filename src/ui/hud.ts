@@ -12,7 +12,7 @@ export class Hud {
     const plate = el("div", "plate");
     const stats = el("div", "stats");
     const hullBox = el("div", "hull");
-    hullBox.append(el("small", undefined, "HULL"), this.hull);
+    hullBox.append(el("small", undefined, "BASE HP"), this.hull);
     const waterBox = el("div", "water-box");
     waterBox.append(el("small", undefined, "WATER"), this.water);
     stats.append(hullBox, waterBox);
@@ -37,6 +37,7 @@ export class Hud {
       if (snap.phase === "build") text += " · BUILD";
       else if (snap.phase === "wave") text += " · INCOMING";
     }
+    if (snap.errorPause) text += " · PAUSED";
     setText(this.wave, text);
   }
 }

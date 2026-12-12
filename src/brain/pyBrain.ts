@@ -15,7 +15,7 @@ import type {
 import { AMMO_TYPES, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
 import type { UnlockKey } from "../shared/codes";
 
-const HEADER = 8;
+const HEADER = 9;
 const ENEMY_FIELDS = 10;
 const RESULT_FIELDS = 8;
 const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
@@ -122,8 +122,8 @@ export class PyBrain implements Brain {
   }
 
   validate(source: string): ValidationResult {
-    const [errors, tokens] = toPlain(this.fns.validate(source)) as [unknown, number];
-    return { errors: toErrors(errors), tokens };
+    const [errors, lines] = toPlain(this.fns.validate(source)) as [unknown, number];
+    return { errors: toErrors(errors), lines };
   }
 
   decide(requests: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] } {
@@ -159,6 +159,7 @@ function encode(requests: readonly DecisionRequest[]): Float64Array {
     buf[i++] = r.y;
     buf[i++] = r.angle;
     buf[i++] = r.heat;
+    buf[i++] = r.cooling;
     buf[i++] = r.level;
     buf[i++] = TURRET_TYPES.indexOf(r.type);
     buf[i++] = r.enemies.length;

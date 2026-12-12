@@ -11,7 +11,7 @@ function enemy(id: number, over: Partial<DecisionEnemy> = {}): DecisionEnemy {
 }
 
 function request(turretId: number, enemies: DecisionEnemy[] = []): DecisionRequest {
-  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, heat: 0, level: 1, enemies };
+  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, heat: 0, cooling: 10, level: 1, enemies };
 }
 
 function run(source: string, enemies: DecisionEnemy[] = [enemy(7)], budget = 1000) {
@@ -25,11 +25,11 @@ describe("PyBrain", () => {
     brain = await loadTestBrain();
   });
 
-  it("validates DEFAULT_CODE and ignores comments in the token count", () => {
+  it("validates DEFAULT_CODE and ignores comments in the line count", () => {
     const base = brain.validate(DEFAULT_CODE);
     expect(base.errors).toEqual([]);
-    expect(base.tokens).toBeGreaterThan(0);
-    expect(brain.validate(DEFAULT_CODE + "# hello world\n").tokens).toBe(base.tokens);
+    expect(base.lines).toBe(4);
+    expect(brain.validate(DEFAULT_CODE + "# hello world\n").lines).toBe(base.lines);
   });
 
   it("reports syntax errors on the right line", () => {
@@ -69,7 +69,7 @@ describe("PyBrain", () => {
   });
 
   it("maps ammo", () => {
-    const { decision } = run('def action(turret, enemies):\n    return fire(enemies[0], ammo="pierce")\n');
+    const { decision } = run('def action(turret, enemies):\n    return fire(enemies[0], ammo=Ammo.pierce)\n');
     expect(decision.action).toMatchObject({ kind: "fire", ammo: "pierce" });
   });
 
@@ -79,7 +79,7 @@ describe("PyBrain", () => {
   });
 
   it("fires at points", () => {
-    const { decision } = run("def action(turret, enemies):\n    return fire((3, 4), ammo=\"cryo\")\n");
+    const { decision } = run("def action(turret, enemies):\n    return fire((3, 4), ammo=Ammo.cryo)\n");
     expect(decision.action).toEqual({ kind: "fire", target: { x: 3, y: 4 }, ammo: "cryo", rate: 1 });
   });
 
@@ -96,6 +96,24 @@ describe("PyBrain", () => {
     expect(logs[0].level).toBe("error");
     expect(logs[0].text).toContain("line 2");
     expect(logs[0].text).toContain("IndexError");
+  });
+
+  it("supports Ammo/Scan/Trait and rejects unknown or reassigned members", () => {
+    const ok = run("def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0], ammo=Ammo.normal)\n    return scan(Scan.hold, angle=90)\n");
+    expect(ok.logs).toEqual([]);
+    expect(ok.decision.action.kind).toBe("fire");
+    expect(brain.validate("def action(turret, enemies):\n    return scan(Scan.spinn)\n").errors[0].message).toContain("Unknown Scan.spinn");
+    expect(brain.validate("Ammo = 1\ndef action(turret, enemies):\n    return wait(1)\n").errors[0].message).toContain("can't be reassigned");
+    expect(brain.validate("def action(turret, enemies):\n    Ammo.normal = 1\n    return wait(1)\n").errors[0].message).toContain("read-only");
+  });
+
+  it("rejects string ammo, scan modes and traits", () => {
+    const msg = (body: string) => brain.validate(`def action(turret, enemies):\n${body}\n`).errors[0]?.message;
+    expect(msg('    return fire(enemies[0], ammo="pierce")')).toBe('Use Ammo.pierce instead of "pierce"');
+    expect(msg('    return scan("spin")')).toBe('Use Scan.spin instead of "spin"');
+    expect(msg('    if "camo" in enemies[0].traits:\n        return wait(1)\n    return wait(1)')).toBe('Use Trait.camo instead of "camo"');
+    const { logs } = run('def action(turret, enemies):\n    m = "spin"\n    return scan(m)\n');
+    expect(logs[0].text).toContain("scan mode must be one of Scan.spin");
   });
 
   it("stops infinite loops with the CPU budget", () => {

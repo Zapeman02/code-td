@@ -29,7 +29,8 @@ export class Controls {
     this.autoOn = snap.autoStart;
     for (const [s, b] of this.speedButtons) toggleClass(b, "on", s === snap.speed);
     toggleClass(this.auto, "on", snap.autoStart);
-    setDisabled(this.start, snap.phase !== "build");
-    setText(this.start, snap.phase === "wave" ? "WAVE IN PROGRESS" : "START WAVE");
+    const paused = snap.errorPause !== null;
+    setDisabled(this.start, snap.phase !== "build" && !paused);
+    setText(this.start, paused ? "RESUME" : snap.phase === "wave" ? "WAVE IN PROGRESS" : "START WAVE");
   }
 }

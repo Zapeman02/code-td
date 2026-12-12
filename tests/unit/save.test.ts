@@ -1,3 +1,4 @@
+import { migrateCode } from "../../src/shared/migrateCode";
 import { describe, expect, it } from "vitest";
 import { FakeBrain } from "../../src/brain/fakeBrain";
 import type { ValidationError } from "../../src/brain/brain";
@@ -124,5 +125,26 @@ describe("SettingsStore", () => {
     expect(store.load()).toEqual({ speed: 1, showAllCones: false });
     store.write({ speed: 3, showAllCones: true });
     expect(store.load()).toEqual({ speed: 3, showAllCones: true });
+  });
+});
+
+describe("migrateCode", () => {
+  it("rewrites string ammo, scan modes and traits to Ammo/Scan/Trait", () => {
+    const old = `def action(turret, enemies):
+    e = enemies[0]
+    if "armored" in e.traits and 'camo' not in e.traits:
+        return fire(e, ammo="pierce")
+    if turret.type == "cryo":
+        return fire(e, ammo = 'cryo')
+    return scan("hold", angle=90)
+`;
+    expect(migrateCode(old)).toBe(`def action(turret, enemies):
+    e = enemies[0]
+    if Trait.armored in e.traits and Trait.camo not in e.traits:
+        return fire(e, ammo=Ammo.pierce)
+    if turret.type == "cryo":
+        return fire(e, ammo = Ammo.cryo)
+    return scan(Scan.hold, angle=90)
+`);
   });
 });

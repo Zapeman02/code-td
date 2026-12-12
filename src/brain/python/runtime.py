@@ -8,8 +8,9 @@ TRAIT_BITS = [(1, "armored"), (2, "shielded"), (4, "fast"), (8, "splitter"), (16
 AMMO_CODES = {"normal": 0, "pierce": 1, "explosive": 2, "cryo": 3}
 SCAN_CODES = {"spin": 0, "sweep": 1, "hold": 2}
 TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"]
+ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS)}
 ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress": "tracking",
-               "speed": "tracking", "distance": "tracking", "heat": "thermal", "memory": "memory"}
+               "speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
 FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
@@ -49,6 +50,45 @@ if _encoding_token is not None:
 
 UNDERSCORE_MSG = "Names starting with _ are not allowed"
 BLACK_MARKET = "in the API Black Market"
+
+
+class _Choice:
+    __slots__ = ("group", "name")
+
+    def __init__(self, group, name):
+        self.group = group
+        self.name = name
+
+    def __repr__(self):
+        return f"{self.group}.{self.name}"
+
+
+def _make_enum(name, members):
+    return type(name, (), {"__slots__": (), "__repr__": lambda self: name,
+                           **{m: _Choice(name, m) for m in members}})()
+
+
+ENUM_OBJECTS = {name: _make_enum(name, members) for name, members in ENUMS.items()}
+TRAIT_CHOICES = [(bit, getattr(ENUM_OBJECTS["Trait"], name)) for bit, name in TRAIT_BITS]
+DEFAULT_AMMO = ENUM_OBJECTS["Ammo"].normal
+
+
+def _choice(value, group, what):
+    if not isinstance(value, _Choice) or value.group != group:
+        raise TypeError(f"{what} must be one of {_enum_choices(group)}")
+    return value.name
+
+
+def _string_choice_error(node, group):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if node.value in ENUMS[group]:
+            return f'Use {group}.{node.value} instead of "{node.value}"'
+        return f'Unknown {group.lower()} "{node.value}" (use {_enum_choices(group)})'
+    return None
+
+
+def _enum_choices(name):
+    return ", ".join(f"{name}.{m}" for m in ENUMS[name])
 
 
 class CpuLimit(BaseException):
@@ -180,7 +220,7 @@ class Enemy:
     @property
     def traits(self):
         _require("traits")
-        return frozenset(name for bit, name in TRAIT_BITS if self._traits & bit)
+        return frozenset(choice for bit, choice in TRAIT_CHOICES if self._traits & bit)
 
     @property
     def progress(self):
@@ -202,9 +242,9 @@ class Enemy:
 
 
 class Turret:
-    __slots__ = ("id", "x", "y", "angle", "type", "level", "_heat", "_memory")
+    __slots__ = ("id", "x", "y", "angle", "type", "level", "_heat", "_cooling", "_memory")
 
-    def __init__(self, id, x, y, angle, type, level, heat, memory):
+    def __init__(self, id, x, y, angle, type, level, heat, cooling, memory):
         self.id = id
         self.x = x
         self.y = y
@@ -212,12 +252,18 @@ class Turret:
         self.type = type
         self.level = level
         self._heat = heat
+        self._cooling = cooling
         self._memory = memory
 
     @property
     def heat(self):
         _require("heat")
         return self._heat
+
+    @property
+    def cooling(self):
+        _require("cooling")
+        return self._cooling
 
     @property
     def memory(self):
@@ -246,10 +292,8 @@ def _num(v, what):
     return f
 
 
-def fire(target, ammo="normal", rate=1.0):
-    if not isinstance(ammo, str) or ammo not in AMMO_CODES:
-        raise ValueError(f'unknown ammo "{ammo}" (normal, pierce, explosive, cryo)')
-    code = AMMO_CODES[ammo]
+def fire(target, ammo=DEFAULT_AMMO, rate=1.0):
+    code = AMMO_CODES[_choice(ammo, "Ammo", "ammo")]
     rate = _num(rate, "rate")
     if rate != 1.0 and "thermal" not in UNLOCKS:
         raise LockedError(f'rate= is locked, buy "{UNLOCK_NAMES["thermal"]}" {BLACK_MARKET}')
@@ -265,9 +309,7 @@ def wait(seconds):
 
 
 def scan(mode, width=120, angle=0, left=0, right=90):
-    if not isinstance(mode, str) or mode not in SCAN_CODES:
-        raise ValueError(f'unknown scan mode "{mode}" (spin, sweep, hold)')
-    return Action(4, SCAN_CODES[mode], _num(width, "width"), _num(angle, "angle"),
+    return Action(4, SCAN_CODES[_choice(mode, "Scan", "scan mode")], _num(width, "width"), _num(angle, "angle"),
                   _num(left, "left"), _num(right, "right"))
 
 
@@ -310,17 +352,17 @@ def validate(source):
         return [(1, 0, f"Code too long (max {MAX_SOURCE_CHARS} characters)")], 0
 
     try:
-        tokens = sum(1 for t in tokenize.generate_tokens(io.StringIO(source).readline)
-                     if t.type not in IGNORED_TOKENS)
+        lines = len({t.start[0] for t in tokenize.generate_tokens(io.StringIO(source).readline)
+                     if t.type not in IGNORED_TOKENS})
     except Exception:
-        tokens = 0
+        lines = 0
 
     try:
         tree = ast.parse(source)
     except SyntaxError as e:
-        return [(e.lineno or 1, e.offset or 0, f"SyntaxError: {e.msg}")], tokens
+        return [(e.lineno or 1, e.offset or 0, f"SyntaxError: {e.msg}")], lines
     except (ValueError, RecursionError, MemoryError) as e:
-        return [(1, 0, f"SyntaxError: {type(e).__name__}")], tokens
+        return [(1, 0, f"SyntaxError: {type(e).__name__}")], lines
 
     errors: set[tuple[int, int, str]] = set()
 
@@ -344,12 +386,20 @@ def validate(source):
         elif isinstance(node, ast.Name):
             if node.id.startswith("_"):
                 err(node, UNDERSCORE_MSG)
+            elif node.id in ENUMS and not isinstance(node.ctx, ast.Load):
+                err(node, f"{node.id} is built in and can't be reassigned")
             elif node.id in BANNED_NAMES:
                 err(node, f"'{node.id}' is not allowed")
             elif node.id in FUNC_UNLOCK and FUNC_UNLOCK[node.id] not in UNLOCKS:
                 err(node, f'{node.id}() is locked, buy "{UNLOCK_NAMES[FUNC_UNLOCK[node.id]]}" {BLACK_MARKET}')
         elif isinstance(node, ast.Attribute):
-            if node.attr.startswith("_"):
+            if isinstance(node.value, ast.Name) and node.value.id in ENUMS:
+                name = node.value.id
+                if not isinstance(node.ctx, ast.Load):
+                    err(node, f"{name} is read-only")
+                elif node.attr not in ENUMS[name]:
+                    err(node, f"Unknown {name}.{node.attr} (use {_enum_choices(name)})")
+            elif node.attr.startswith("_"):
                 err(node, UNDERSCORE_MSG)
             elif node.attr not in ALLOWED_ATTRS:
                 err(node, f"Unknown attribute '.{node.attr}'")
@@ -361,12 +411,31 @@ def validate(source):
         elif isinstance(node, ast.Constant):
             if isinstance(node.value, str) and "__" in node.value:
                 err(node, "Strings containing __ are not allowed")
+        elif isinstance(node, ast.Compare):
+            for op, right in zip(node.ops, node.comparators):
+                if (isinstance(op, (ast.In, ast.NotIn)) and isinstance(right, ast.Attribute)
+                        and right.attr == "traits"):
+                    msg = _string_choice_error(node.left, "Trait")
+                    if msg:
+                        err(node.left, msg)
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id == "fire":
+            fn = node.func.id if isinstance(node.func, ast.Name) else None
+            if fn == "fire":
                 for kw in node.keywords:
                     unlock = FIRE_KW_UNLOCK.get(kw.arg) if kw.arg else None
                     if unlock and unlock not in UNLOCKS:
                         err(kw, f'{kw.arg}= is locked, buy "{UNLOCK_NAMES[unlock]}" {BLACK_MARKET}')
+                choice_args = [kw.value for kw in node.keywords if kw.arg == "ammo"] + node.args[1:2]
+                group = "Ammo"
+            elif fn == "scan":
+                choice_args = [kw.value for kw in node.keywords if kw.arg == "mode"] + node.args[:1]
+                group = "Scan"
+            else:
+                choice_args = []
+            for arg in choice_args:
+                msg = _string_choice_error(arg, group)
+                if msg:
+                    err(arg, msg)
 
     for stmt in tree.body:
         top_ok = isinstance(stmt, (ast.FunctionDef, ast.Assign)) or (
@@ -384,7 +453,7 @@ def validate(source):
         if not ok:
             errors.add((1, 0, "Define the function: def action(turret, enemies):"))
 
-    return sorted(errors, key=lambda e: (e[0], e[1])), tokens
+    return sorted(errors, key=lambda e: (e[0], e[1])), lines
 
 
 def _clone(node):
@@ -506,7 +575,7 @@ def install(turret_id, source, budget):
         "__builtins__": SAFE_BUILTINS,
         "_tick": _tick, "_guard_iter": _guard_iter, "_guard_mul": _guard_mul, "_guard_pow": _guard_pow,
         "_guard_lshift": _guard_lshift, "_guard_add": _guard_add, "_guard_mod": _guard_mod,
-        "fire": fire, "wait": wait, "scan": scan, "predict": predict, "print": _print,
+        "fire": fire, "wait": wait, "scan": scan, "predict": predict, "print": _print, **ENUM_OBJECTS,
     }
     _ops[:] = [0, budget]
     _prints.clear()
@@ -577,9 +646,9 @@ def decide(buf, n_turrets):
     logs = []
     pos = 0
     for _ in range(int(n_turrets)):
-        tid, x, y, angle, heat, level, type_code, n = data[pos:pos + 8]
+        tid, x, y, angle, heat, cooling, level, type_code, n = data[pos:pos + 9]
         tid, n = int(tid), int(n)
-        pos += 8
+        pos += 9
         enemies = []
         for k in range(n):
             e = data[pos + k * 10:pos + k * 10 + 10]
@@ -592,7 +661,7 @@ def decide(buf, n_turrets):
             logs.append([tid, 2, "No code installed"])
             continue
 
-        turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], int(level), heat, slot.memory)
+        turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], int(level), heat, cooling, slot.memory)
         _ops[:] = [0, slot.budget]
         _prints.clear()
         _print_overflow[0] = False

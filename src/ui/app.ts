@@ -56,6 +56,7 @@ export class App {
   private placeType: TurretType | null = null;
   private mouse: { x: number; y: number } | null = null;
   private resultShown = false;
+  private pauseKey = "";
 
   constructor(host: HTMLElement) {
     const stage = el("div", "stage");
@@ -95,6 +96,7 @@ export class App {
       close: () => this.select(null),
       upgrade: (id) => this.client.send({ type: "upgrade", id }),
       upgradeCpu: (id) => this.client.send({ type: "upgradeCpu", id }),
+      upgradeCooling: (id) => this.client.send({ type: "upgradeCooling", id }),
       edit: (id) => this.editTurret(id),
       sell: (id) => {
         this.client.send({ type: "sell", id });
@@ -213,6 +215,18 @@ export class App {
     this.terminal.update(snap);
     this.manual.setUnlocks(new Set(snap.unlocks));
     if (this.archive.isOpen()) this.archive.refreshButtons();
+    this.onErrorPause(snap);
+  }
+
+  private onErrorPause(snap: Snapshot): void {
+    const p = snap.errorPause;
+    const key = p ? `${snap.wave}:${p.turretId}:${p.text}` : "";
+    if (key === this.pauseKey) return;
+    this.pauseKey = key;
+    if (!p) return;
+    this.overlays.toast("CODE ERROR · FIX IT, THEN RESUME");
+    this.select(p.turretId);
+    this.editTurret(p.turretId);
   }
 
   private selectedTurret(snap: Snapshot): TurretView | null {
@@ -341,7 +355,7 @@ export class App {
 
   private startWave(): void {
     if (this.overlays.isMenuOpen()) return;
-    this.client.send({ type: "startWave" });
+    this.client.send({ type: this.client.snapshot?.errorPause ? "resume" : "startWave" });
   }
 
   private editTurret(id: number): void {

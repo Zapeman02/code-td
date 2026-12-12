@@ -31,6 +31,8 @@ export interface DecisionRequest {
   /** Degrees, 0 = right, 90 = down, normalized to [0, 360). */
   angle: number;
   heat: number;
+  /** Heat removed per second (COOLING upgrades). */
+  cooling: number;
   level: number;
   /** Visible enemies sorted by pathDist descending (first = closest to exit). */
   enemies: DecisionEnemy[];
@@ -65,7 +67,8 @@ export interface ValidationError {
 
 export interface ValidationResult {
   errors: ValidationError[];
-  tokens: number;
+  /** Lines that hold code (blank and comment-only lines are free). */
+  lines: number;
 }
 
 /**

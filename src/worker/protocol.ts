@@ -1,5 +1,5 @@
 import type { LogLine, ValidationError } from "../brain/brain";
-import type { GameEvent, Phase } from "../sim/world";
+import type { ErrorPause, GameEvent, Phase } from "../sim/world";
 import type { SaveState } from "../sim/save";
 import type { TurretType, UnlockKey } from "../shared/codes";
 
@@ -11,8 +11,10 @@ export type ToWorker =
   | { type: "place"; turretType: TurretType; x: number; y: number }
   | { type: "upgrade"; id: number }
   | { type: "upgradeCpu"; id: number }
+  | { type: "upgradeCooling"; id: number }
   | { type: "sell"; id: number }
   | { type: "startWave" }
+  | { type: "resume" }
   | { type: "stress" }
   | { type: "newGame" }
   | { type: "load"; state: SaveState }
@@ -27,12 +29,13 @@ export type TurretState = "idle" | "scan" | "fire" | "wait" | "stall" | "overhea
 
 export interface TurretView {
   id: number; type: TurretType; x: number; y: number; angle: number; width: number; range: number;
-  heat: number; level: number; cpuLevel: number; cpuBudget: number; state: TurretState;
-  lastDecision: string; lastOps: number; totalSpent: number; sellValue: number;
+  heat: number; level: number; cpuLevel: number; cpuBudget: number; coolLevel: number; state: TurretState;
+  lastDecision: string; lastOps: number; totalSpent: number; sellValue: number; queued: boolean;
 }
 
 export interface Snapshot {
   water: number; hull: number; wave: number; phase: Phase; speed: Speed; autoStart: boolean; won: boolean;
+  errorPause: ErrorPause | null;
   unlocks: UnlockKey[]; turrets: TurretView[];
   enemyCount: number; projectileCount: number; effectCount: number;
   simMs: number;
@@ -50,7 +53,7 @@ export type FromWorker =
   | { type: "ready"; watchdog: boolean }
   | { type: "snapshot"; snap: Snapshot; enemies: Float32Array; projectiles: Float32Array; effects: Float32Array }
   | { type: "commandResult"; command: ToWorker["type"]; ok: boolean; error?: string; turretId?: number }
-  | { type: "validateResult"; reqId: number; errors: ValidationError[]; tokens: number; cost: number }
+  | { type: "validateResult"; reqId: number; errors: ValidationError[]; lines: number; cost: number }
   | { type: "deployResult"; reqId: number; ok: boolean; error?: string }
   | { type: "code"; reqId: number; source: string }
   | { type: "logs"; lines: LogLine[] }

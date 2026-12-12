@@ -35,5 +35,5 @@ export type EnemyType = (typeof ENEMY_TYPES)[number];
 export const DEFAULT_CODE = `def action(turret, enemies):
     if enemies:
         return fire(enemies[0])
-    return scan("spin", width=120)
+    return scan(Scan.spin, width=120)
 `;

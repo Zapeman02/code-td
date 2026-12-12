@@ -5,7 +5,7 @@ import { WAVE_BONUS_BASE } from "../../src/data/economy";
 import { ENEMIES, REGEN_DELAY } from "../../src/data/enemies";
 import { MAPS } from "../../src/data/maps";
 import { FREEPLAY } from "../../src/data/rounds";
-import { CPU_LEVELS, DEFAULT_WIDTH, MAX_RANGE_MUL, OVERHEAT_RESET_HEAT, TURRETS } from "../../src/data/towers";
+import { COOLING_LEVELS, CPU_LEVELS, DEFAULT_WIDTH, MAX_HEAT, MAX_RANGE_MUL, TURRETS } from "../../src/data/towers";
 import { UNLOCKS } from "../../src/data/unlocks";
 import { DEFAULT_CODE } from "../../src/shared/codes";
 import { DT } from "../../src/sim/constants";
@@ -203,7 +203,30 @@ describe("heat", () => {
     t.heat = 90;
     shoot(t, { kind: "fire", target: { x: 0, y: 0 }, ammo: "normal", rate: 2 }, null, 150, 150);
     expect(t.overheatLeft).toBe(3);
-    expect(t.heat).toBe(OVERHEAT_RESET_HEAT);
+    expect(t.heat).toBe(MAX_HEAT);
+  });
+
+  it("cools faster while waiting than while overheated, and with cooling upgrades", () => {
+    const { world } = setup();
+    world.water = 10000;
+    startEmptyWave(world);
+    world.placeTurret("gunner", 150, 200);
+    world.placeTurret("gunner", 450, 300);
+    const [hot, waiting] = world.turrets;
+    hot.heat = 100;
+    hot.overheatLeft = 3;
+    waiting.heat = 100;
+    waiting.action = { kind: "wait", seconds: 3 };
+    waiting.waitLeft = 3;
+    const update = (world as unknown as { updateTurret(t: Turret): void }).updateTurret.bind(world);
+    for (let i = 0; i < 30; i++) {
+      update(hot);
+      update(waiting);
+    }
+    expect(waiting.heat).toBeLessThan(hot.heat);
+    expect(world.upgradeCooling(hot.id).ok).toBe(true);
+    expect(hot.coolLevel).toBe(1);
+    expect(world.water).toBe(10000 - TURRETS.gunner.cost * 2 - COOLING_LEVELS[1].cost);
   });
 });
 
@@ -253,11 +276,30 @@ describe("economy", () => {
     expect(brain.installed.has(id)).toBe(false);
   });
 
-  it("refuses deploy during a wave", () => {
+  it("queues deploys during a wave and installs them when it ends", () => {
+    const { brain, world } = setup();
+    const id = world.placeTurret("gunner", 150, 200).turretId!;
+    world.startWave();
+    const code = DEFAULT_CODE + "# v2\nX = 1\n";
+    const water = world.water;
+    expect(world.deploy(id, code).ok).toBe(true);
+    expect(world.turrets[0].queuedCode).toBe(code);
+    expect(brain.installed.get(id)).not.toBe(code);
+    expect(world.water).toBe(water);
+    for (let i = 0; i < 20000 && world.phase === "wave"; i++) world.step();
+    expect(world.phase).toBe("build");
+    expect(world.turrets[0].code).toBe(code);
+    expect(world.turrets[0].queuedCode).toBeNull();
+    expect(brain.installed.get(id)).toBe(code);
+  });
+
+  it("cancels a queued deploy when the running code is deployed again", () => {
     const { world } = setup();
     const id = world.placeTurret("gunner", 150, 200).turretId!;
     world.startWave();
-    expect(world.deploy(id, DEFAULT_CODE + "\n").error).toBe("Code can only be deployed between waves");
+    world.deploy(id, DEFAULT_CODE + "X = 1\n");
+    expect(world.deploy(id, DEFAULT_CODE).ok).toBe(true);
+    expect(world.turrets[0].queuedCode).toBeNull();
   });
 });
 
@@ -283,6 +325,23 @@ describe("decisions", () => {
     expect(t.stallLeft).toBeGreaterThan(0);
     expect(t.action.kind).toBe("error");
     expect(world.logs.some((l) => l.text === "Gunner can't use explosive ammo")).toBe(true);
+  });
+
+  it("pauses the wave on a code error until fixed and resumed", () => {
+    const { brain, world } = setup();
+    brain.decideFn = () => ({ kind: "fire", target: { enemyId: 999 }, ammo: "normal", rate: 1 });
+    const id = world.placeTurret("gunner", 150, 200).turretId!;
+    world.startWave();
+    world.step();
+    expect(world.errorPause).toEqual({ turretId: id, text: "Target #999 is not visible" });
+    const time = world.time;
+    world.step();
+    expect(world.time).toBe(time);
+    expect(world.deploy(id, DEFAULT_CODE + "\n").ok).toBe(true);
+    expect(world.turrets[0].stallLeft).toBe(0);
+    expect(world.resume().ok).toBe(true);
+    world.step();
+    expect(world.time).toBeGreaterThan(time);
   });
 
   it("stalls on invisible target", () => {

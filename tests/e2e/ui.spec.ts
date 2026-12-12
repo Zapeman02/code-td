@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const BAD_CODE = "def action(turret, enemies)\n    return wait(1)\n";
 const GOOD_CODE =
-  'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan("hold", angle=0, width=60)\n';
+  'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan(Scan.hold, angle=0, width=60)\n';
 const HP_CODE = "def action(turret, enemies):\n    if enemies:\n        e = enemies[0]\n        if e.hp > 1:\n            return fire(e)\n    return wait(1)\n";
 
 const water = async (page: Page): Promise<number> => Number(await page.getByTestId("hud-water").textContent());
@@ -79,7 +79,7 @@ test("full UI loop", async ({ page }) => {
   await expect(page.getByTestId("hud-wave")).toContainText("INCOMING");
   await expect(page.getByTestId("btn-start")).toBeDisabled();
   await page.getByTestId("btn-edit").click();
-  await expect(page.getByTestId("term-locked")).toBeVisible();
+  await expect(page.getByTestId("term-locked")).toContainText("QUEUED");
   await expect(page.getByTestId("term-deploy")).toBeDisabled();
   await page.getByTestId("term-cancel").click();
 

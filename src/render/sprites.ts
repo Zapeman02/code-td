@@ -282,6 +282,25 @@ export function warmSprites(): void {
   getShadow();
 }
 
+const MODULE_OFFSET = 27;
+const MODULE_W = 7;
+const MODULE_STEP = 8;
+const COOLING_FIN = "#7fb8c0";
+const CPU_LED = "#8fd46a";
+
+/** Side add-ons that show upgrades: coolant fins on the left, CPU lights on the right. */
+function drawModuleStack(ctx: CanvasRenderingContext2D, x: number, cy: number, count: number, color: string): void {
+  if (count <= 0) return;
+  const h = count * MODULE_STEP + 2;
+  const top = cy - h / 2;
+  ctx.fillStyle = "#16110d";
+  ctx.fillRect(x - 1, top - 1, MODULE_W + 2, h + 2);
+  ctx.fillStyle = "#3b322b";
+  ctx.fillRect(x, top, MODULE_W, h);
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i++) ctx.fillRect(x + 1, top + 2 + i * MODULE_STEP, MODULE_W - 2, MODULE_STEP - 3);
+}
+
 export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): void {
   const sprite = turretSprite(view.type);
   const half = TURRET_SPRITE_SIZE / 2;
@@ -290,6 +309,8 @@ export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): voi
   for (let i = 0; i < view.level; i++) {
     ctx.fillRect(view.x - 11 + i * 8, view.y + 30, 6, 6);
   }
+  drawModuleStack(ctx, view.x - MODULE_OFFSET - MODULE_W, view.y, view.coolLevel, COOLING_FIN);
+  drawModuleStack(ctx, view.x + MODULE_OFFSET, view.y, view.cpuLevel, CPU_LED);
   const a = (view.angle * Math.PI) / 180;
   const c = Math.cos(a) * dpr;
   const s = Math.sin(a) * dpr;

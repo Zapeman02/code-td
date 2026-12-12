@@ -1,5 +1,6 @@
 import type { Brain } from "../brain/brain";
-import { CPU_LEVELS } from "../data/towers";
+import { COOLING_LEVELS, CPU_LEVELS } from "../data/towers";
+import { migrateCode } from "../shared/migrateCode";
 import { TURRET_TYPES, UNLOCK_KEYS, type TurretType, type UnlockKey } from "../shared/codes";
 import { World } from "./world";
 
@@ -13,6 +14,7 @@ export interface SavedTurret {
   angle: number;
   level: number;
   cpuLevel: number;
+  coolLevel?: number;
   code: string;
   totalSpent: number;
 }
@@ -46,6 +48,7 @@ export function serializeWorld(w: World): SaveState {
       angle: t.angle,
       level: t.level,
       cpuLevel: t.cpuLevel,
+      coolLevel: t.coolLevel,
       code: t.code,
       totalSpent: t.totalSpent,
     })),
@@ -62,7 +65,7 @@ export function restoreWorld(brain: Brain, state: SaveState): World {
   w.autoStart = state.autoStart;
   for (const key of state.unlocks) w.unlocks.add(key);
   brain.setUnlocks(w.unlocks);
-  for (const t of state.turrets) w.restoreTurret(t);
+  for (const t of state.turrets) w.restoreTurret({ ...t, code: migrateCode(t.code) });
   return w;
 }
 
@@ -86,6 +89,7 @@ function isSavedTurret(v: unknown): v is SavedTurret {
     Number.isInteger(t.cpuLevel) &&
     t.cpuLevel >= 0 &&
     t.cpuLevel < CPU_LEVELS.length &&
+    (t.coolLevel === undefined || (isNum(t.coolLevel) && Number.isInteger(t.coolLevel) && t.coolLevel >= 0 && t.coolLevel < COOLING_LEVELS.length)) &&
     typeof t.code === "string" &&
     isNum(t.totalSpent)
   );

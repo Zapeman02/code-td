@@ -1,8 +1,8 @@
 import { indentWithTab } from "@codemirror/commands";
-import { python } from "@codemirror/lang-python";
+import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { setDiagnostics, type Diagnostic } from "@codemirror/lint";
-import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup, EditorView } from "codemirror";
@@ -14,6 +14,7 @@ import { UNLOCKS } from "../data/unlocks";
 import type { Library } from "../save/library";
 import type { GameClient } from "../game/client";
 import type { Snapshot, TurretView } from "../worker/protocol";
+import { createCompletions } from "./completions";
 import { button, el, setDisabled, setText, toggleClass, turretName } from "./dom";
 
 const DEBOUNCE_MS = 300;
@@ -44,9 +45,11 @@ const amberHighlight = HighlightStyle.define([
   { tag: [tags.comment, tags.lineComment], color: "#8a6026" },
 ]);
 
+const WAVE_TEXT = "WAVE RUNNING — DEPLOYS ARE QUEUED UNTIL THE WAVE ENDS";
+
 interface Validation {
   errors: ValidationError[];
-  tokens: number;
+  lines: number;
   cost: number;
 }
 
@@ -56,7 +59,7 @@ export class Terminal {
   readonly backdrop = el("div", "backdrop hidden");
   private readonly title = el("span");
   private readonly cpu = el("span");
-  private readonly locked = el("div", "term-locked hidden", "LOCKED DURING WAVE — EDIT BETWEEN WAVES");
+  private readonly locked = el("div", "term-locked hidden", WAVE_TEXT);
   private readonly editorHost = el("div", "editor");
   private readonly reference = el("div", "reference");
   private readonly costText = el("span");
@@ -64,9 +67,13 @@ export class Terminal {
   private readonly errors = el("div", "term-errors");
   private readonly saveRow = el("span", "save-row hidden");
   private readonly saveName = el("input", "save-name");
+  private readonly saveOk: HTMLButtonElement;
+  private archiveName = "";
+  private readonly saveNames = el("datalist");
+  private readonly archivePick = el("select", "term-archive");
   private readonly deployBtn: HTMLButtonElement;
+  private readonly revertBtn: HTMLButtonElement;
   private readonly view: EditorView;
-  private readonly lock = new Compartment();
 
   private turret: TurretView | null = null;
   private deployed = "";
@@ -74,12 +81,13 @@ export class Terminal {
   private deployError = "";
   private water = 0;
   private waveRunning = false;
+  private runtimeError = "";
   private unlockKey = "";
   private unlocks: readonly string[] = [];
   private reqId = 0;
   private timer = 0;
   private open_ = false;
-  private lockApplied = false;
+  private readonly completions = createCompletions({ turretType: () => this.turret?.type ?? null, unlocks: () => this.unlocks });
 
   constructor(
     parent: HTMLElement,
@@ -90,7 +98,11 @@ export class Terminal {
     const modal = el("div", "terminal");
     modal.dataset.testid = "terminal";
     const head = el("div", "term-head");
-    head.append(this.title, this.cpu);
+    const headRight = el("span", "term-head-right");
+    this.archivePick.dataset.testid = "term-archive";
+    this.archivePick.addEventListener("change", () => this.loadFromArchive());
+    headRight.append(this.archivePick, this.cpu, button("X", "term-close", () => this.hooks.close(), "term-btn term-x"));
+    head.append(this.title, headRight);
 
     this.editorHost.dataset.testid = "editor";
     const body = el("div", "term-body");
@@ -103,8 +115,10 @@ export class Terminal {
     this.status.dataset.testid = "term-status";
     this.errors.dataset.testid = "term-errors";
     this.saveName.dataset.testid = "term-save-name";
-    this.saveName.placeholder = "NAME";
+    this.saveName.placeholder = "NEW NAME OR PICK ONE";
     this.saveName.maxLength = 40;
+    this.saveNames.id = "term-archive-names";
+    this.saveName.setAttribute("list", this.saveNames.id);
     this.saveName.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
         ev.preventDefault();
@@ -114,14 +128,18 @@ export class Terminal {
         this.saveRow.classList.add("hidden");
       }
     });
-    this.saveRow.append(this.saveName, button("OK", "term-save-ok", () => this.saveToArchive(), "term-btn"));
+    this.saveName.addEventListener("input", () => this.refreshSaveOk());
+    this.saveOk = button("SAVE", "term-save-ok", () => this.saveToArchive(), "term-btn");
+    this.saveRow.append(this.saveName, this.saveNames, this.saveOk);
 
     const info = el("div", "term-info");
     info.append(this.costText, this.status);
     const actions = el("div", "term-actions");
+    this.revertBtn = button("REVERT", "term-revert", () => this.setDoc(this.deployed), "term-btn");
     this.deployBtn = button("DEPLOY", "term-deploy", () => void this.deploy(), "term-btn deploy");
     actions.append(
       button("CANCEL", "term-cancel", () => this.hooks.close(), "term-btn"),
+      this.revertBtn,
       button("SAVE TO ARCHIVE", "term-save", () => this.toggleSave(), "term-btn"),
       this.saveRow,
       this.deployBtn,
@@ -141,7 +159,7 @@ export class Terminal {
   }
 
   canLoad(): boolean {
-    return this.open_ && !this.waveRunning;
+    return this.open_;
   }
 
   async open(turret: TurretView): Promise<void> {
@@ -151,10 +169,12 @@ export class Terminal {
     this.deployError = "";
     this.unlockKey = "";
     this.saveRow.classList.add("hidden");
+    this.archiveName = "";
     this.backdrop.classList.remove("hidden");
     setText(this.title, `${turretName(turret.type, turret.id)} :: ACTION.PY`);
     setText(this.cpu, `CPU ${turret.cpuBudget}`);
     this.renderReference(turret);
+    this.renderArchivePick();
     const id = turret.id;
     const source = await this.client.getCode(id);
     if (!this.open_ || this.turret?.id !== id) return;
@@ -185,17 +205,22 @@ export class Terminal {
     this.view.focus();
   }
 
-  load(source: string): void {
-    if (this.canLoad()) this.setDoc(source);
+  load(source: string, archiveName = ""): void {
+    if (!this.canLoad()) return;
+    this.archiveName = archiveName;
+    this.setDoc(source);
   }
 
   update(snap: Snapshot): void {
     this.water = snap.water;
-    this.waveRunning = snap.phase !== "build";
+    this.waveRunning = snap.phase !== "build" && !snap.errorPause;
     this.unlocks = snap.unlocks;
     if (!this.open_) return;
+    const pause = snap.errorPause;
+    this.runtimeError = pause && pause.turretId === this.turret?.id ? pause.text : "";
     const view = snap.turrets.find((t) => t.id === this.turret?.id);
     if (view) {
+      if (this.turret?.queued && !view.queued) void this.reloadDeployed(view.id);
       this.turret = view;
       setText(this.cpu, `CPU ${view.cpuBudget}`);
       const key = snap.unlocks.join(",");
@@ -204,7 +229,14 @@ export class Terminal {
         this.renderReference(view);
       }
     }
-    this.syncLock();
+    this.syncBanner();
+    this.refresh();
+  }
+
+  private async reloadDeployed(id: number): Promise<void> {
+    const source = await this.client.getCode(id);
+    if (!this.open_ || this.turret?.id !== id) return;
+    this.deployed = source;
     this.refresh();
   }
 
@@ -214,11 +246,11 @@ export class Terminal {
       extensions: [
         basicSetup,
         python(),
+        pythonLanguage.data.of({ autocomplete: this.completions }),
         indentUnit.of("    "),
         Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => { void this.deploy(); return true; } }, indentWithTab])),
         amberTheme,
         syntaxHighlighting(amberHighlight),
-        this.lockExtension(),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) this.onDocChanged();
         }),
@@ -226,19 +258,9 @@ export class Terminal {
     });
   }
 
-  private lockExtension(): Extension {
-    this.lockApplied = this.waveRunning;
-    return this.lock.of([EditorState.readOnly.of(this.waveRunning), EditorView.editable.of(!this.waveRunning)]);
-  }
-
-  private syncLock(): void {
-    toggleClass(this.locked, "hidden", !this.waveRunning);
-    if (this.lockApplied !== this.waveRunning) {
-      this.lockApplied = this.waveRunning;
-      this.view.dispatch({
-        effects: this.lock.reconfigure([EditorState.readOnly.of(this.waveRunning), EditorView.editable.of(!this.waveRunning)]),
-      });
-    }
+  private syncBanner(): void {
+    setText(this.locked, this.runtimeError ? `RUNTIME ERROR: ${this.runtimeError} — FIX, DEPLOY, THEN RESUME` : WAVE_TEXT);
+    toggleClass(this.locked, "hidden", !this.waveRunning && !this.runtimeError);
   }
 
   private get source(): string {
@@ -298,10 +320,11 @@ export class Terminal {
     else if (v.errors.length > 0) setText(this.status, v.errors.length === 1 ? "1 ERROR" : `${v.errors.length} ERRORS`);
     else setText(this.status, "READY");
     toggleClass(this.status, "bad", this.deployError !== "" || (v?.errors.length ?? 0) > 0);
-    setText(this.costText, v ? `${v.tokens} TOKENS · COST ${v.cost} WATER` : "— TOKENS · COST — WATER");
+    setText(this.costText, v ? `${v.lines} LINES · COST ${v.cost} WATER` : "— LINES · COST — WATER");
     if (!v && this.errors.childElementCount > 0 && !this.deployError) this.errors.replaceChildren();
-    setText(this.deployBtn, same ? "DEPLOYED" : "DEPLOY");
-    const blocked = !v || v.errors.length > 0 || this.waveRunning || same || v.cost > this.water;
+    setText(this.deployBtn, same ? (this.turret?.queued ? "QUEUED" : "DEPLOYED") : this.waveRunning ? "QUEUE DEPLOY" : "DEPLOY");
+    setDisabled(this.revertBtn, same);
+    const blocked = !v || v.errors.length > 0 || same || (!this.waveRunning && v.cost > this.water);
     setDisabled(this.deployBtn, blocked);
   }
 
@@ -309,12 +332,13 @@ export class Terminal {
     if (!this.turret || this.deployBtn.disabled) return;
     const source = this.source;
     const cost = this.validation?.cost ?? 0;
+    const queued = this.waveRunning;
     const res = await this.client.deploy(this.turret.id, source);
     if (!this.open_) return;
     if (res.ok) {
       this.deployed = source;
       this.deployError = "";
-      this.hooks.toast(`DEPLOYED · -${cost} WATER`);
+      this.hooks.toast(queued ? "QUEUED · DEPLOYS WHEN THE WAVE ENDS" : `DEPLOYED · -${cost} WATER`);
     } else {
       this.deployError = res.error ?? "DEPLOY FAILED";
     }
@@ -323,16 +347,47 @@ export class Terminal {
 
   private toggleSave(): void {
     this.saveRow.classList.toggle("hidden");
-    if (!this.saveRow.classList.contains("hidden")) this.saveName.focus();
+    if (this.saveRow.classList.contains("hidden")) return;
+    this.saveNames.replaceChildren(...this.library.list().map((s) => el("option", undefined, s.name)));
+    this.saveName.value = this.archiveName;
+    this.refreshSaveOk();
+    this.saveName.focus();
+    this.saveName.select();
+  }
+
+  private nameTaken(name: string): boolean {
+    return this.library.list().some((s) => s.name === name);
+  }
+
+  private refreshSaveOk(): void {
+    setText(this.saveOk, this.nameTaken(this.saveName.value.trim()) ? "OVERWRITE" : "SAVE");
+  }
+
+  private renderArchivePick(): void {
+    const items = this.library.list();
+    const placeholder = el("option", undefined, items.length ? "LOAD FROM ARCHIVE…" : "ARCHIVE EMPTY");
+    placeholder.value = "";
+    this.archivePick.replaceChildren(placeholder, ...items.map((s) => el("option", undefined, s.name)));
+    this.archivePick.value = "";
+  }
+
+  private loadFromArchive(): void {
+    const name = this.archivePick.value;
+    this.archivePick.value = "";
+    const item = this.library.list().find((s) => s.name === name);
+    if (item) this.load(item.source, item.name);
   }
 
   private saveToArchive(): void {
     const name = this.saveName.value.trim();
     if (!name) return;
+    const overwrite = this.nameTaken(name);
     this.library.save(name, this.source);
+    this.archiveName = name;
+    this.renderArchivePick();
     this.saveName.value = "";
     this.saveRow.classList.add("hidden");
-    this.hooks.toast("SAVED TO ARCHIVE");
+    this.hooks.toast(overwrite ? `OVERWROTE "${name}"` : "SAVED TO ARCHIVE");
   }
 
   private renderReference(turret: TurretView): void {

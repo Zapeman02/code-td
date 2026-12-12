@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const CODE = 'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan("hold", angle=0, width=60)\n';
+const CODE = 'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan(Scan.hold, angle=0, width=60)\n';
 
 test("save survives reload", async ({ page }) => {
   test.setTimeout(150000);
@@ -33,5 +33,5 @@ test("save survives reload", async ({ page }) => {
 
   await page.locator("#game").click({ position: { x: 250, y: 230 } });
   await page.getByTestId("btn-edit").click();
-  await expect(page.locator(".cm-content")).toContainText('scan("hold", angle=0, width=60)');
+  await expect(page.locator(".cm-content")).toContainText("scan(Scan.hold, angle=0, width=60)");
 });

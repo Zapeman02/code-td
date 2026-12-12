@@ -33,8 +33,8 @@ const MUZZLE_OFFSET = 34;
 
 const ghostView: TurretView = {
   id: -1, type: "gunner", x: 0, y: 0, angle: 0, width: DEFAULT_WIDTH, range: 0,
-  heat: 0, level: 0, cpuLevel: 0, cpuBudget: 0, state: "idle",
-  lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0,
+  heat: 0, level: 0, cpuLevel: 0, cpuBudget: 0, coolLevel: 0, state: "idle",
+  lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0, queued: false,
 };
 
 export class Renderer {
