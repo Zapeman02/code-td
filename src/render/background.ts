@@ -1,0 +1,288 @@
+import type { MapDef } from "../data/maps";
+import { Path } from "../sim/path";
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function lattice(ix: number, iy: number, seed: number): number {
+  let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function valueNoise(x: number, y: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = lattice(ix, iy, seed);
+  const b = lattice(ix + 1, iy, seed);
+  const c = lattice(ix, iy + 1, seed);
+  const d = lattice(ix + 1, iy + 1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbm(x: number, y: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let fx = x;
+  let fy = y;
+  for (let o = 0; o < 3; o++) {
+    sum += valueNoise(fx, fy, seed + o) * amp;
+    amp /= 2;
+    fx *= 2;
+    fy *= 2;
+  }
+  return sum / 0.875;
+}
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+function drawDunes(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const qw = Math.ceil(w / 4);
+  const qh = Math.ceil(h / 4);
+  const small = document.createElement("canvas");
+  small.width = qw;
+  small.height = qh;
+  const sctx = small.getContext("2d");
+  if (!sctx) return;
+  const img = sctx.createImageData(qw, qh);
+  const d = img.data;
+  for (let y = 0; y < qh; y++) {
+    for (let x = 0; x < qw; x++) {
+      const n = fbm(x * 4 * 0.004 * 1.6, y * 4 * 0.012 * 1.6, 11);
+      const dark = clamp01((n - 0.5) * 2.2) * 0.55;
+      const light = clamp01((0.5 - n) * 2.2) * 0.4;
+      const i = (y * qw + x) * 4;
+      if (dark >= light) {
+        d[i] = 0x8a;
+        d[i + 1] = 0x66;
+        d[i + 2] = 0x38;
+        d[i + 3] = dark * 255;
+      } else {
+        d[i] = 0xe2;
+        d[i + 1] = 0xc9;
+        d[i + 2] = 0x95;
+        d[i + 3] = light * 255;
+      }
+    }
+  }
+  sctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small, 0, 0, w, h);
+}
+
+function ridge(ctx: CanvasRenderingContext2D, d: string, color: string, alpha: number): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+
+function tracePath(ctx: CanvasRenderingContext2D, pts: readonly { x: number; y: number }[]): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+}
+
+function drawRoad(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  ctx.lineJoin = "round";
+  ctx.lineCap = "butt";
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = "#523a20";
+  ctx.lineWidth = map.pathWidth + 12;
+  tracePath(ctx, map.path);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "#8a6436";
+  ctx.lineWidth = map.pathWidth;
+  tracePath(ctx, map.path);
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = "#47311b";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([3, 4]);
+  for (let i = 1; i < map.path.length; i++) {
+    const a = map.path[i - 1];
+    const b = map.path[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const nx = -(b.y - a.y) / len;
+    const ny = (b.x - a.x) / len;
+    for (const side of [-9, 9]) {
+      ctx.beginPath();
+      ctx.moveTo(a.x + nx * side, a.y + ny * side);
+      ctx.lineTo(b.x + nx * side, b.y + ny * side);
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+function drawRock(ctx: CanvasRenderingContext2D, rnd: () => number, cx: number, cy: number, size: number): void {
+  const n = 7;
+  const pts: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd() * 0.4;
+    const r = size * (0.65 + rnd() * 0.4);
+    pts.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8);
+  }
+  ctx.fillStyle = "#6e5236";
+  ctx.beginPath();
+  ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#8a6a46";
+  ctx.beginPath();
+  ctx.moveTo(pts[0], pts[1]);
+  ctx.lineTo(pts[2], pts[3]);
+  ctx.lineTo(pts[4], pts[5]);
+  ctx.lineTo(cx, cy - size * 0.1);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawWreck(ctx: CanvasRenderingContext2D, x: number, y: number, rot: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = "#4a2e1c";
+  ctx.fillRect(-34, -15, 68, 30);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-34, -15, 68, 30);
+  ctx.clip();
+  ctx.strokeStyle = "#2a1a0c";
+  ctx.globalAlpha = 0.3;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = -60; k < 60; k += 6) {
+    ctx.moveTo(k, -15);
+    ctx.lineTo(k + 30, 15);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = "#2c1b10";
+  ctx.fillRect(-14, -12, 24, 24);
+  ctx.fillStyle = "#1a120c";
+  ctx.fillRect(-40, -19, 12, 7);
+  ctx.fillRect(26, 12, 12, 7);
+  ctx.restore();
+}
+
+function drawBones(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = 0.7;
+  ctx.strokeStyle = "#e8dcc0";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(30, -6);
+  ctx.moveTo(6, 10);
+  ctx.lineTo(32, -4);
+  ctx.moveTo(14, -12);
+  ctx.lineTo(18, 10);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGrain(ctx: CanvasRenderingContext2D, pw: number, ph: number, rnd: () => number): void {
+  const img = ctx.createImageData(pw, ph);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i] = 0x4d;
+    d[i + 1] = 0x38;
+    d[i + 2] = 0x1f;
+    d[i + 3] = (0.08 + rnd() * 0.04) * 255;
+  }
+  const tmp = document.createElement("canvas");
+  tmp.width = pw;
+  tmp.height = ph;
+  const tctx = tmp.getContext("2d");
+  if (!tctx) return;
+  tctx.putImageData(img, 0, 0);
+  ctx.drawImage(tmp, 0, 0);
+}
+
+export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1): HTMLCanvasElement {
+  const w = map.width;
+  const h = map.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.fillStyle = "#c49c62";
+  ctx.fillRect(0, 0, w, h);
+  drawDunes(ctx, w, h);
+
+  ridge(ctx, "M0,40 C150,20 260,70 420,45 S700,10 1000,50", "#e2c995", 0.45);
+  ridge(ctx, "M380,300 C470,280 520,330 560,310", "#e2c995", 0.45);
+  ridge(ctx, "M640,520 C700,500 760,540 800,515", "#e2c995", 0.45);
+  ridge(ctx, "M40,560 C140,530 200,600 330,570", "#e2c995", 0.45);
+  ridge(ctx, "M0,44 C150,24 260,74 420,49 S700,14 1000,54", "#8a6638", 0.35);
+  ridge(ctx, "M40,564 C140,534 200,604 330,574", "#8a6638", 0.35);
+
+  drawRoad(ctx, map);
+
+  const rnd = mulberry32(7);
+  const path = new Path(map.path);
+  const minDist = map.pathWidth / 2 + 40;
+  const placed: { x: number; y: number }[] = [];
+  const spot = (margin: number): { x: number; y: number } => {
+    for (let tries = 0; tries < 200; tries++) {
+      const x = margin + rnd() * (w - margin * 2);
+      const y = margin + rnd() * (h - margin * 2);
+      if (path.distanceTo(x, y) < minDist + margin) continue;
+      if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < 90)) continue;
+      placed.push({ x, y });
+      return { x, y };
+    }
+    return { x: margin, y: margin };
+  };
+  for (let i = 0; i < 6; i++) {
+    const p = spot(40);
+    drawRock(ctx, rnd, p.x, p.y, 18 + rnd() * 22);
+  }
+  const wreck = spot(50);
+  drawWreck(ctx, wreck.x, wreck.y, -0.3);
+  for (let i = 0; i < 2; i++) {
+    const p = spot(40);
+    drawBones(ctx, p.x, p.y);
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawGrain(ctx, canvas.width, canvas.height, rnd);
+
+  ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1, h / w);
+  ctx.translate(-w / 2, -h / 2);
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.75);
+  g.addColorStop(0.6, "rgba(26,13,4,0)");
+  g.addColorStop(1, "rgba(26,13,4,0.65)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, (h - w) / 2, w, w);
+  return canvas;
+}

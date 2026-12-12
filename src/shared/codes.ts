@@ -1,0 +1,39 @@
+export const TRAITS = ["armored", "shielded", "fast", "splitter", "camo", "regen", "boss"] as const;
+export type Trait = (typeof TRAITS)[number];
+
+export const TRAIT_BIT: Record<Trait, number> = {
+  armored: 1,
+  shielded: 2,
+  fast: 4,
+  splitter: 8,
+  camo: 16,
+  regen: 32,
+  boss: 64,
+};
+
+export function traitsToMask(traits: readonly Trait[]): number {
+  let mask = 0;
+  for (const t of traits) mask |= TRAIT_BIT[t];
+  return mask;
+}
+
+export const AMMO_TYPES = ["normal", "pierce", "explosive", "cryo"] as const;
+export type Ammo = (typeof AMMO_TYPES)[number];
+
+export const SCAN_MODES = ["spin", "sweep", "hold"] as const;
+export type ScanMode = (typeof SCAN_MODES)[number];
+
+export const UNLOCK_KEYS = ["health", "traits", "tracking", "thermal", "memory", "radar", "predictor"] as const;
+export type UnlockKey = (typeof UNLOCK_KEYS)[number];
+
+export const TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"] as const;
+export type TurretType = (typeof TURRET_TYPES)[number];
+
+export const ENEMY_TYPES = ["basic", "fast", "armored", "shielded", "splitter", "camo", "regen", "boss"] as const;
+export type EnemyType = (typeof ENEMY_TYPES)[number];
+
+export const DEFAULT_CODE = `def action(turret, enemies):
+    if enemies:
+        return fire(enemies[0])
+    return scan("spin", width=120)
+`;

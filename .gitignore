@@ -1,0 +1,5 @@
+node_modules
+public/pyodide
+dist
+test-results
+playwright-report

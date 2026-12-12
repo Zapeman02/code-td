@@ -1,0 +1,85 @@
+import type { Ammo, ScanMode, TurretType, UnlockKey } from "../shared/codes";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** An enemy as seen by one turret. `traits` is a bitmask (see TRAIT_BIT). */
+export interface DecisionEnemy {
+  id: number;
+  hp: number;
+  maxHp: number;
+  traits: number;
+  /** 0..1, share of the path completed. */
+  progress: number;
+  /** Current effective speed in px/s (after slow/freeze). */
+  speed: number;
+  /** Distance from the turret in px. */
+  distance: number;
+  /** Distance travelled along the path in px (used by predict()). */
+  pathDist: number;
+  x: number;
+  y: number;
+}
+
+export interface DecisionRequest {
+  turretId: number;
+  type: TurretType;
+  x: number;
+  y: number;
+  /** Degrees, 0 = right, 90 = down, normalized to [0, 360). */
+  angle: number;
+  heat: number;
+  level: number;
+  /** Visible enemies sorted by pathDist descending (first = closest to exit). */
+  enemies: DecisionEnemy[];
+}
+
+export type Action =
+  | { kind: "fire"; target: { enemyId: number } | Point; ammo: Ammo; rate: number }
+  | { kind: "wait"; seconds: number }
+  | { kind: "scan"; mode: ScanMode; width: number; angle: number; left: number; right: number }
+  | { kind: "error"; stall: number };
+
+export interface Decision {
+  turretId: number;
+  action: Action;
+  /** CPU ops used by this call. */
+  ops: number;
+}
+
+export type LogLevel = "info" | "warn" | "error";
+
+export interface LogLine {
+  turretId: number;
+  level: LogLevel;
+  text: string;
+}
+
+export interface ValidationError {
+  line: number;
+  col: number;
+  message: string;
+}
+
+export interface ValidationResult {
+  errors: ValidationError[];
+  tokens: number;
+}
+
+/**
+ * The sim talks to player code only through this interface.
+ * Implementations: PyBrain (Pyodide) and FakeBrain (tests).
+ * All methods are synchronous.
+ */
+export interface Brain {
+  setPath(points: readonly Point[]): void;
+  setUnlocks(unlocks: ReadonlySet<UnlockKey>): void;
+  /** Compiles and installs code for a turret. Returns validation errors; installs only when there are none. */
+  install(turretId: number, source: string, cpuBudget: number): ValidationError[];
+  setCpuBudget(turretId: number, cpuBudget: number): void;
+  remove(turretId: number): void;
+  validate(source: string): ValidationResult;
+  decide(requests: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] };
+}

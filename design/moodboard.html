@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code TD — Moodboard</title>
+<style>
+  body { margin: 0; background: #1b1b1f; color: #ddd; font-family: system-ui, sans-serif; padding: 24px; }
+  h1 { font-weight: 600; margin: 0 0 4px; }
+  h2 { margin: 40px 0 10px; font-weight: 600; }
+  .frame { width: 1280px; height: 720px; display: flex; position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 10px 40px #0008; }
+  .map { width: 1000px; height: 720px; display: block; }
+  .side { width: 280px; height: 720px; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* ---------- A: Cartoon ---------- */
+  .a { font-family: "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; }
+  .a .side { background: linear-gradient(#3d7bd9, #2a5bb0); border-left: 6px solid #1c3f80; }
+  .a .stat { display: flex; justify-content: space-between; font-size: 26px; color: #fff; text-shadow: 0 3px 0 #0006; -webkit-text-stroke: 1px #0005; }
+  .a .round { color: #fff; text-align: center; font-size: 18px; text-shadow: 0 2px 0 #0006; }
+  .a .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .a .card { background: #fff3d6; border: 4px solid #6b4a1e; border-radius: 14px; padding: 8px; text-align: center; color: #4a2f0b; box-shadow: 0 4px 0 #6b4a1e; }
+  .a .card .price { color: #2f8a2f; font-weight: bold; }
+  .a .btn { border: 4px solid #1c4d14; background: linear-gradient(#7ee05a, #43b02a); color: #fff; font-size: 22px; padding: 10px; border-radius: 16px; text-align: center; text-shadow: 0 2px 0 #0007; box-shadow: 0 5px 0 #1c4d14; }
+  .a .btn.y { border-color: #7a5200; background: linear-gradient(#ffd54a, #f0a800); box-shadow: 0 5px 0 #7a5200; }
+  .a .speed { display: flex; gap: 6px; } .a .speed div { flex: 1; text-align: center; background: #fff3d6; border: 3px solid #6b4a1e; border-radius: 10px; padding: 4px; color: #4a2f0b; }
+  .a .speed .on { background: #ffd54a; }
+  .a .panel { position: absolute; left: 20px; bottom: 20px; width: 520px; background: #fff3d6; border: 5px solid #6b4a1e; border-radius: 18px; padding: 12px; color: #4a2f0b; box-shadow: 0 6px 0 #6b4a1e; }
+  .a .panel h3 { margin: 0 0 6px; }
+  .a pre { background: #2b2b33; color: #f0f0f0; border-radius: 10px; padding: 10px; margin: 6px 0; font: 13px/1.45 Menlo, monospace; }
+  .a .bar { height: 12px; background: #e6d3a8; border-radius: 6px; border: 2px solid #6b4a1e; overflow: hidden; } .a .bar i { display: block; height: 100%; width: 62%; background: linear-gradient(90deg, #ffb300, #ff4d00); }
+
+  /* ---------- B: Terminal / neon ---------- */
+  .b { font-family: "JetBrains Mono", Menlo, monospace; }
+  .b .side { background: #0b0f17; border-left: 1px solid #1f3a4d; color: #9fe8ff; }
+  .b .stat { display: flex; justify-content: space-between; font-size: 20px; }
+  .b .stat .hp { color: #ff4f7b; } .b .stat .cash { color: #c8ff4f; }
+  .b .round { color: #5a7f92; font-size: 13px; letter-spacing: 1px; }
+  .b .label { color: #4a6b7c; font-size: 11px; letter-spacing: 2px; }
+  .b .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .b .card { border: 1px solid #1f3a4d; background: #0f1724; padding: 8px; font-size: 12px; text-align: center; }
+  .b .card:hover, .b .card.sel { border-color: #34d6ff; box-shadow: 0 0 12px #34d6ff55; }
+  .b .card .price { color: #c8ff4f; }
+  .b .btn { border: 1px solid #34d6ff; color: #34d6ff; padding: 9px; text-align: center; font-size: 14px; }
+  .b .btn.go { background: #34d6ff; color: #04121a; font-weight: bold; box-shadow: 0 0 18px #34d6ff88; }
+  .b .speed { display: flex; gap: 6px; font-size: 12px; } .b .speed div { flex: 1; text-align: center; border: 1px solid #1f3a4d; padding: 4px; } .b .speed .on { border-color: #c8ff4f; color: #c8ff4f; }
+  .b .console { flex: 1; background: #05080d; border: 1px solid #1f3a4d; font-size: 11px; padding: 8px; color: #6f8c9b; line-height: 1.6; overflow: hidden; }
+  .b .console .ok { color: #c8ff4f; } .b .console .err { color: #ff4f7b; } .b .console .warn { color: #ffb84f; }
+  .b .editor { position: absolute; left: 470px; top: 40px; width: 500px; background: #0b0f17ee; border: 1px solid #34d6ff; box-shadow: 0 0 30px #34d6ff33; color: #cfe9f5; font-size: 13px; }
+  .b .editor .head { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #1f3a4d; color: #34d6ff; }
+  .b .editor pre { margin: 0; padding: 12px; line-height: 1.55; }
+  .b .editor .foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid #1f3a4d; font-size: 12px; color: #6f8c9b; }
+  .b .kw { color: #ff79c6; } .b .fn { color: #34d6ff; } .b .str { color: #c8ff4f; } .b .num { color: #ffb84f; } .b .cm { color: #4a6b7c; }
+  .b .heat { height: 6px; background: #1f3a4d; } .b .heat i { display: block; height: 100%; width: 62%; background: linear-gradient(90deg, #34d6ff, #ff4f7b); }
+</style>
+</head>
+<body>
+<h1>Code TD — moodboard</h1>
+<div style="color:#888">Two directions. Same layout, different style.</div>
+
+<!-- ===================== A ===================== -->
+<h2>A — Cartoon (Bloons-like)</h2>
+<div class="frame a">
+  <svg class="map" viewBox="0 0 1000 720">
+    <defs>
+      <pattern id="grass" width="40" height="40" patternUnits="userSpaceOnUse">
+        <rect width="40" height="40" fill="#6cc24a"/><circle cx="8" cy="10" r="3" fill="#5db23d"/><circle cx="28" cy="30" r="2.5" fill="#79cf55"/>
+      </pattern>
+    </defs>
+    <rect width="1000" height="720" fill="url(#grass)"/>
+    <polyline points="0,150 300,150 300,450 600,450 600,200 850,200 850,600 1000,600" fill="none" stroke="#8a6a3a" stroke-width="58" stroke-linejoin="round"/>
+    <polyline points="0,150 300,150 300,450 600,450 600,200 850,200 850,600 1000,600" fill="none" stroke="#e8cf8f" stroke-width="46" stroke-linejoin="round"/>
+    <!-- trees -->
+    <g fill="#3f8f2a" stroke="#2a6b1a" stroke-width="3">
+      <circle cx="120" cy="320" r="30"/><circle cx="160" cy="300" r="24"/><circle cx="720" cy="620" r="32"/><circle cx="460" cy="100" r="26"/><circle cx="950" cy="300" r="28"/>
+    </g>
+    <!-- vision cone (selected) -->
+    <path d="M420,330 L420,330 L583,250 A182,182 0 0,1 600,420 Z" fill="#ffffff55" stroke="#ffffffaa" stroke-width="2" stroke-dasharray="6 5"/>
+    <!-- turrets -->
+    <g stroke="#2b2b2b" stroke-width="4">
+      <g transform="translate(420,330) rotate(-10)"><rect x="0" y="-8" width="40" height="16" rx="4" fill="#555"/><circle r="24" fill="#e84b3a"/></g>
+      <g transform="translate(200,240) rotate(30)"><rect x="0" y="-11" width="38" height="22" rx="5" fill="#444"/><circle r="27" fill="#3a6ee8"/></g>
+      <g transform="translate(720,330) rotate(180)"><rect x="0" y="-5" width="54" height="10" rx="3" fill="#333"/><circle r="22" fill="#8a8a8a"/></g>
+      <g transform="translate(470,530) rotate(-90)"><rect x="0" y="-7" width="32" height="14" rx="4" fill="#5ab"/><circle r="22" fill="#9be7ff"/></g>
+    </g>
+    <!-- enemies -->
+    <g stroke="#222" stroke-width="3">
+      <circle cx="300" cy="380" r="15" fill="#ff4d4d"/><circle cx="300" cy="300" r="15" fill="#ff4d4d"/>
+      <circle cx="380" cy="450" r="13" fill="#ffe14d"/>
+      <rect x="585" y="300" width="30" height="30" rx="6" fill="#8a8a8a"/>
+      <circle cx="600" cy="240" r="17" fill="#b04dff"/><circle cx="600" cy="240" r="22" fill="none" stroke="#5fd3ff" stroke-width="3"/>
+    </g>
+    <!-- projectile -->
+    <circle cx="510" cy="300" r="5" fill="#222"/><circle cx="545" cy="290" r="5" fill="#222"/>
+  </svg>
+  <div class="side">
+    <div class="stat"><span>❤ 100</span><span style="color:#ffe14d">$ 650</span></div>
+    <div class="round">Round 3 / 30</div>
+    <div class="grid">
+      <div class="card">🔴<br>Gunner<br><span class="price">$200</span></div>
+      <div class="card">🔵<br>Cannon<br><span class="price">$400</span></div>
+      <div class="card">⚪<br>Sniper<br><span class="price">$350</span></div>
+      <div class="card">❄️<br>Frost<br><span class="price">$300</span></div>
+    </div>
+    <div class="btn y">🧠 API Shop</div>
+    <div class="btn y" style="font-size:18px">📚 Library</div>
+    <div style="flex:1"></div>
+    <div class="speed"><div class="on">1x</div><div>2x</div><div>3x</div></div>
+    <div class="btn">▶ START</div>
+  </div>
+  <div class="panel">
+    <h3>Gunner · Lvl 2 · CPU 150</h3>
+    Heat <div class="bar"><i></i></div>
+<pre>def action(turret, enemies):
+    if enemies:
+        return fire(enemies[0], ammo="pierce")
+    return scan("hold", angle=20, width=60)</pre>
+    <b>[✏ Edit code]</b> &nbsp; [⬆ Upgrade $240] &nbsp; [Sell $280]
+  </div>
+</div>
+
+<!-- ===================== B ===================== -->
+<h2>B — Terminal / neon (hacker)</h2>
+<div class="frame b">
+  <svg class="map" viewBox="0 0 1000 720">
+    <defs>
+      <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+        <rect width="40" height="40" fill="#070b12"/><path d="M40 0H0V40" fill="none" stroke="#0f1e2b" stroke-width="1"/>
+      </pattern>
+      <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <radialGradient id="cone" cx="0" cy="0" r="1"><stop offset="0" stop-color="#34d6ff" stop-opacity=".35"/><stop offset="1" stop-color="#34d6ff" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="1000" height="720" fill="url(#grid)"/>
+    <polyline points="0,150 300,150 300,450 600,450 600,200 850,200 850,600 1000,600" fill="none" stroke="#0e2a3a" stroke-width="46" stroke-linejoin="miter"/>
+    <polyline points="0,150 300,150 300,450 600,450 600,200 850,200 850,600 1000,600" fill="none" stroke="#34d6ff" stroke-width="2" stroke-linejoin="miter" filter="url(#glow)" opacity=".8"/>
+    <!-- vision cones -->
+    <path d="M420,330 L583,250 A182,182 0 0,1 600,420 Z" fill="#34d6ff22" stroke="#34d6ff" stroke-width="1" filter="url(#glow)"/>
+    <path d="M200,240 L300,170 A122,122 0 0,1 310,300 Z" fill="#c8ff4f14" stroke="#c8ff4f66" stroke-width="1"/>
+    <!-- turrets -->
+    <g filter="url(#glow)" fill="none" stroke-width="2">
+      <g transform="translate(420,330) rotate(-10)" stroke="#34d6ff"><polygon points="-16,-16 16,-16 16,16 -16,16"/><line x1="0" y1="0" x2="30" y2="0" stroke-width="4"/></g>
+      <g transform="translate(200,240) rotate(30)" stroke="#c8ff4f"><polygon points="0,-20 18,10 -18,10"/><line x1="0" y1="0" x2="28" y2="0" stroke-width="5"/></g>
+      <g transform="translate(720,330) rotate(180)" stroke="#ff79c6"><circle r="15"/><line x1="0" y1="0" x2="44" y2="0" stroke-width="2"/></g>
+      <g transform="translate(470,530) rotate(-90)" stroke="#9be7ff"><polygon points="0,-17 15,0 0,17 -15,0"/><line x1="0" y1="0" x2="24" y2="0" stroke-width="3"/></g>
+    </g>
+    <!-- enemies -->
+    <g filter="url(#glow)">
+      <circle cx="300" cy="380" r="9" fill="#ff4f7b"/><circle cx="300" cy="300" r="9" fill="#ff4f7b"/>
+      <circle cx="380" cy="450" r="7" fill="#ffb84f"/>
+      <rect x="589" y="303" width="22" height="22" fill="none" stroke="#c0c0c0" stroke-width="3"/>
+      <circle cx="600" cy="240" r="10" fill="#b04dff"/><circle cx="600" cy="240" r="16" fill="none" stroke="#34d6ff" stroke-width="2" stroke-dasharray="4 3"/>
+    </g>
+    <!-- tracer -->
+    <line x1="448" y1="325" x2="590" y2="300" stroke="#34d6ff" stroke-width="2" filter="url(#glow)" opacity=".9"/>
+    <text x="604" y="296" fill="#ff4f7b" font-family="Menlo" font-size="12">-1</text>
+  </svg>
+  <div class="side">
+    <div class="stat"><span class="hp">♥ 100</span><span class="cash">$650</span></div>
+    <div class="round">ROUND 03/30 · BUILD PHASE</div>
+    <div class="label">TURRETS</div>
+    <div class="grid">
+      <div class="card sel">▣ gunner<br><span class="price">$200</span></div>
+      <div class="card">▲ cannon<br><span class="price">$400</span></div>
+      <div class="card">◯ sniper<br><span class="price">$350</span></div>
+      <div class="card">◆ frost<br><span class="price">$300</span></div>
+    </div>
+    <div class="btn">&gt; api_shop</div>
+    <div class="btn">&gt; library</div>
+    <div class="label">CONSOLE · gunner#1</div>
+    <div class="console">
+      <div class="ok">› fire(#14, ammo=pierce)</div>
+      <div>› heat 62%</div>
+      <div class="warn">! not enough cash, fired normal</div>
+      <div class="err">✗ line 4: e.hp is locked</div>
+      <div>› scan(hold, 20°, w=60)</div>
+    </div>
+    <div class="speed"><div class="on">1x</div><div>2x</div><div>3x</div></div>
+    <div class="btn go">▶ START ROUND</div>
+  </div>
+  <div class="editor">
+    <div class="head"><span>gunner#1 · action.py</span><span>CPU 150 ops</span></div>
+<pre><span class="kw">def</span> <span class="fn">action</span>(turret, enemies):
+    <span class="kw">if</span> <span class="kw">not</span> enemies:
+        <span class="kw">return</span> <span class="fn">scan</span>(<span class="str">"hold"</span>, angle=<span class="num">20</span>, width=<span class="num">60</span>)
+
+    e = enemies[<span class="num">0</span>]            <span class="cm"># closest to exit</span>
+    <span class="kw">if</span> turret.heat > <span class="num">80</span>:
+        <span class="kw">return</span> <span class="fn">fire</span>(e, rate=<span class="num">0.5</span>)
+
+    <span class="kw">if</span> <span class="str">"armored"</span> <span class="kw">in</span> e.traits:
+        <span class="kw">return</span> <span class="fn">fire</span>(e, ammo=<span class="str">"pierce"</span>)
+    <span class="kw">return</span> <span class="fn">fire</span>(e, rate=<span class="num">1.5</span>)</pre>
+    <div class="heat"><i></i></div>
+    <div class="foot"><span>41 tokens · deploy $41</span><span style="color:#04121a;background:#34d6ff;padding:4px 10px">DEPLOY</span></div>
+  </div>
+</div>
+</body>
+</html>

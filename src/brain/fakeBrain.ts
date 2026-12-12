@@ -1,0 +1,46 @@
+import type { Action, Brain, Decision, DecisionRequest, LogLine, Point, ValidationError, ValidationResult } from "./brain";
+import type { UnlockKey } from "../shared/codes";
+
+export class FakeBrain implements Brain {
+  decideFn: (req: DecisionRequest) => Action = (req) =>
+    req.enemies.length
+      ? { kind: "fire", target: { enemyId: req.enemies[0].id }, ammo: "normal", rate: 1 }
+      : { kind: "scan", mode: "spin", width: 120, angle: 0, left: 0, right: 0 };
+  installed = new Map<number, string>();
+  budgets = new Map<number, number>();
+  unlocks: ReadonlySet<UnlockKey> = new Set();
+  calls = 0;
+
+  setPath(_points: readonly Point[]): void {}
+
+  setUnlocks(u: ReadonlySet<UnlockKey>): void {
+    this.unlocks = u;
+  }
+
+  install(id: number, source: string, budget: number): ValidationError[] {
+    this.installed.set(id, source);
+    this.budgets.set(id, budget);
+    return [];
+  }
+
+  setCpuBudget(id: number, budget: number): void {
+    this.budgets.set(id, budget);
+  }
+
+  remove(id: number): void {
+    this.installed.delete(id);
+    this.budgets.delete(id);
+  }
+
+  validate(source: string): ValidationResult {
+    return {
+      errors: source.includes("def action") ? [] : [{ line: 1, col: 0, message: "Define action" }],
+      tokens: source.split(/\s+/).filter(Boolean).length,
+    };
+  }
+
+  decide(reqs: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] } {
+    this.calls++;
+    return { decisions: reqs.map((r) => ({ turretId: r.turretId, action: this.decideFn(r), ops: 1 })), logs: [] };
+  }
+}

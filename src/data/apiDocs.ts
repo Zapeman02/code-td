@@ -1,0 +1,284 @@
+import type { UnlockKey } from "../shared/codes";
+
+export type ApiGroup = "entry" | "actions" | "helpers" | "turret" | "enemy" | "builtins";
+
+export interface ParamDoc {
+  name: string;
+  type: string;
+  default?: string;
+  description: string;
+}
+
+export interface ApiEntry {
+  id: string;
+  group: ApiGroup;
+  /** Short form shown in the terminal side list. */
+  label: string;
+  signature: string;
+  summary: string;
+  description: string;
+  params?: readonly ParamDoc[];
+  returns?: string;
+  examples: readonly string[];
+  notes?: readonly string[];
+  unlock?: UnlockKey;
+}
+
+export const API_GROUP_TITLES: Record<ApiGroup, string> = {
+  entry: "Your function",
+  actions: "Actions (return one)",
+  helpers: "Helpers",
+  turret: "turret",
+  enemy: "enemy (items in enemies)",
+  builtins: "Python built-ins",
+};
+
+export const API_ENTRIES: readonly ApiEntry[] = [
+  {
+    id: "action",
+    group: "entry",
+    label: "action(turret, enemies)",
+    signature: "def action(turret, enemies):",
+    summary: "Called whenever the turret needs to decide what to do.",
+    description:
+      "Every turret runs this function. It is called when the turret is ready to fire, when a new enemy enters its vision while scanning, and when a wait() ends. It must return exactly one action: fire(...), wait(...) or scan(...).",
+    params: [
+      { name: "turret", type: "Turret", description: "The turret running the code (a read-only copy)." },
+      { name: "enemies", type: "list[Enemy]", description: "Enemies inside the vision cone right now, sorted so enemies[0] is closest to the exit. Empty list when nothing is visible." },
+    ],
+    returns: "fire(...) | wait(...) | scan(...)",
+    examples: [
+      `def action(turret, enemies):
+    if enemies:
+        return fire(enemies[0])
+    return scan("spin", width=120)`,
+    ],
+    notes: [
+      "Runtime error → turret stalls 1 s, error shown in the log with line number.",
+      "Using more CPU ops than the turret's budget → stalls 0.5 s.",
+      "You may define helper functions and constants above action.",
+    ],
+  },
+  {
+    id: "fire",
+    group: "actions",
+    label: "fire(target, ammo, rate)",
+    signature: 'fire(target, ammo="normal", rate=1.0)',
+    summary: "Turn toward the target and shoot once.",
+    description:
+      "The turret rotates toward the target at its turn speed and fires when it is aimed within 5°. After the shot and its cooldown, action() is called again. If an enemy target leaves the vision cone or dies first, action() is called again.",
+    params: [
+      { name: "target", type: "Enemy | (x, y)", description: "An enemy from enemies, or a map point as a tuple. Points are useful for the Cannon and with predict()." },
+      { name: "ammo", type: "str", default: '"normal"', description: 'Ammo type. Each turret only accepts its own types (see Ammo table). Costs water per shot; if you can\'t afford it, "normal" is fired.' },
+      { name: "rate", type: "float", default: "1.0", description: "Fire-rate multiplier, 0.25 – 3.0. Cooldown = base / rate. Heat per shot = base heat × rate². Requires Thermal Sensor." },
+    ],
+    returns: "Action",
+    examples: [
+      "return fire(enemies[0])",
+      'return fire(enemies[0], ammo="pierce")',
+      "return fire(enemies[0], rate=1.5)   # Thermal Sensor",
+      "return fire((420, 300))            # shoot at a point",
+    ],
+    notes: [
+      "Heat cools 10 per second. At 100 heat the turret overheats: stops for 3 s and drops to 50 heat.",
+      "Targeting an enemy that is not in enemies is rejected (turret stalls 1 s).",
+    ],
+  },
+  {
+    id: "wait",
+    group: "actions",
+    label: "wait(seconds)",
+    signature: "wait(seconds)",
+    summary: "Do nothing for a while and cool down.",
+    description: "The turret holds still and does not react to enemies. action() is called again when the time is up.",
+    params: [{ name: "seconds", type: "float", description: "0.05 – 10 seconds (clamped)." }],
+    returns: "Action",
+    examples: ["return wait(0.5)", `if turret.heat > 80:\n    return wait(1)`],
+  },
+  {
+    id: "scan",
+    group: "actions",
+    label: "scan(mode, ...)",
+    signature: "scan(mode, width=120, angle=0, left=0, right=90)",
+    summary: "Look for enemies. Sets how the turret moves and how wide it sees.",
+    description:
+      "The turret keeps scanning until a new enemy enters its vision cone, then action() is called. width sets the vision cone: wide cones see short, narrow cones see far (range = base range × √(120 / width), max 2.5×). The width stays until the next scan().",
+    params: [
+      { name: "mode", type: "str", description: '"spin", "sweep" or "hold" — see Scan modes.' },
+      { name: "width", type: "float", default: "120", description: "Vision cone in degrees, 20 – 360." },
+      { name: "angle", type: "float", default: "0", description: "hold only: direction to face. 0 = right, 90 = down, 180 = left, 270 = up." },
+      { name: "left", type: "float", default: "0", description: "sweep only: start angle." },
+      { name: "right", type: "float", default: "90", description: "sweep only: end angle (sweeps clockwise from left to right and back)." },
+    ],
+    returns: "Action",
+    examples: [
+      'return scan("spin", width=120)',
+      'return scan("sweep", left=0, right=120, width=40)',
+      'return scan("hold", angle=90, width=30)',
+    ],
+    notes: ["Spin and sweep rotate at half the turret's turn speed. Hold turns to the angle at full speed and stays."],
+  },
+  {
+    id: "print",
+    group: "helpers",
+    label: "print(...)",
+    signature: "print(*values)",
+    summary: "Write a line to the turret's log.",
+    description: "Use it to see what your code is doing. Max 20 lines per call, 200 characters per line.",
+    examples: ['print("targets:", len(enemies))', 'print(f"heat {turret.heat}")'],
+  },
+  {
+    id: "predict",
+    group: "helpers",
+    label: "predict(e, seconds)",
+    signature: "predict(e, seconds)",
+    summary: "Where an enemy will be after some seconds.",
+    description: "Follows the road from the enemy's position at its current speed. Returns an (x, y) tuple you can pass to fire(). Great for the Cannon, whose shells fly to a point and can miss fast enemies.",
+    params: [
+      { name: "e", type: "Enemy", description: "An enemy from enemies." },
+      { name: "seconds", type: "float", description: "How far ahead to look." },
+    ],
+    returns: "(x, y)",
+    examples: ["return fire(predict(enemies[0], 0.4))"],
+    unlock: "predictor",
+  },
+  { id: "turret.id", group: "turret", label: ".id", signature: "turret.id", summary: "Unique turret number.", description: "Same number as in the turret's name (GUNNER-03 → 3).", examples: ["print(turret.id)"] },
+  { id: "turret.x", group: "turret", label: ".x .y", signature: "turret.x, turret.y", summary: "Position on the map in px.", description: "The map is 1000 × 720 px. (0, 0) is the top-left corner.", examples: ["dx = enemies[0].x - turret.x"] },
+  { id: "turret.angle", group: "turret", label: ".angle", signature: "turret.angle", summary: "Direction the turret faces, in degrees.", description: "0 = right, 90 = down, 180 = left, 270 = up. Always 0 – 360.", examples: ["print(turret.angle)"] },
+  { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper" or "cryo".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo="explosive")'] },
+  { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade level 0 – 3.", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
+  { id: "turret.heat", group: "turret", label: ".heat", signature: "turret.heat", summary: "Current heat 0 – 100.", description: "Each shot adds heat (more with a higher rate). Cools 10 per second. At 100 the turret overheats for 3 s.", examples: ["if turret.heat > 80:\n    return fire(enemies[0], rate=0.5)"], unlock: "thermal" },
+  {
+    id: "turret.memory",
+    group: "turret",
+    label: ".memory",
+    signature: "turret.memory",
+    summary: "A dict that survives between calls.",
+    description: "Store state like counters or the last target. Max 100 keys; values must be int, float, str, bool or None. Cleared when you deploy new code.",
+    examples: ['shots = turret.memory.get("shots", 0)\nturret.memory["shots"] = shots + 1'],
+    unlock: "memory",
+  },
+  { id: "enemy.id", group: "enemy", label: ".id", signature: "e.id", summary: "Unique enemy number.", description: "Stays the same while the enemy lives. Useful together with turret.memory to stick to one target.", examples: ['turret.memory["target"] = e.id'] },
+  { id: "enemy.x", group: "enemy", label: ".x .y", signature: "e.x, e.y", summary: "Position on the map in px.", description: "Same coordinates as turret.x / turret.y.", examples: ["return fire((e.x, e.y))"] },
+  { id: "enemy.hp", group: "enemy", label: ".hp .max_hp", signature: "e.hp, e.max_hp", summary: "Current and max hit points.", description: "Shields are not counted in hp; the first hit on a shielded enemy only breaks the shield.", examples: ["weakest = min(enemies, key=lambda e: e.hp)"], unlock: "health" },
+  {
+    id: "enemy.traits",
+    group: "enemy",
+    label: ".traits",
+    signature: "e.traits",
+    summary: "Set of trait names.",
+    description: '"armored", "shielded", "fast", "splitter", "camo", "regen", "boss". See the Traits table for what counters each one.',
+    examples: ['if "armored" in e.traits:\n    return fire(e, ammo="pierce")'],
+    unlock: "traits",
+  },
+  { id: "enemy.progress", group: "enemy", label: ".progress", signature: "e.progress", summary: "How far along the road, 0.0 – 1.0.", description: "1.0 means it reaches your base.", examples: ["first = max(enemies, key=lambda e: e.progress)"], unlock: "tracking" },
+  { id: "enemy.speed", group: "enemy", label: ".speed", signature: "e.speed", summary: "Current speed in px/s.", description: "Includes slows and freezes (0 when frozen).", examples: ["fastest = max(enemies, key=lambda e: e.speed)"], unlock: "tracking" },
+  { id: "enemy.distance", group: "enemy", label: ".distance", signature: "e.distance", summary: "Distance from this turret in px.", description: "Handy for picking the closest enemy.", examples: ["closest = min(enemies, key=lambda e: e.distance)"], unlock: "tracking" },
+  {
+    id: "builtins",
+    group: "builtins",
+    label: "len, min, max, sorted …",
+    signature: "len range min max abs sum sorted reversed enumerate zip any all round int float str bool list dict set tuple isinstance map filter sqrt atan2 hypot sin cos degrees radians floor ceil pi",
+    summary: "The Python functions you can use.",
+    description: "Everything else (import, open, eval, classes, try, names starting with _) is blocked for safety.",
+    examples: ["for e in enemies:\n    print(e.id)", "best = sorted(enemies, key=lambda e: e.hp)[0]"],
+  },
+];
+
+export interface ScanModeDoc {
+  mode: "spin" | "sweep" | "hold";
+  summary: string;
+  example: string;
+}
+
+export const SCAN_MODE_DOCS: readonly ScanModeDoc[] = [
+  { mode: "spin", summary: "Rotates clockwise forever. Sees everything around it eventually, but only briefly.", example: 'scan("spin", width=120)' },
+  { mode: "sweep", summary: "Swings back and forth between left and right. Good for covering one stretch of road.", example: 'scan("sweep", left=0, right=120, width=40)' },
+  { mode: "hold", summary: "Faces one direction and stays. With a narrow width it sees very far.", example: 'scan("hold", angle=90, width=30)' },
+];
+
+export const TRAIT_DOCS: readonly { trait: string; effect: string; counter: string }[] = [
+  { trait: "armored", effect: "Takes only 25 % damage from non-pierce ammo.", counter: 'ammo="pierce" (Gunner, Sniper)' },
+  { trait: "shielded", effect: "First hit only breaks the shield.", counter: "Fast cheap shots, then the real damage" },
+  { trait: "fast", effect: "Moves quickly; Cannon shells miss it.", counter: "Cryo slow, high rate, predict()" },
+  { trait: "splitter", effect: "Splits into 3 bikes when destroyed.", counter: 'ammo="explosive" (Cannon, ×1.5 damage)' },
+  { trait: "camo", effect: "Not in enemies at all.", counter: "Radar unlock" },
+  { trait: "regen", effect: "Heals 2 hp/s after 1.5 s without damage.", counter: "Focus one target (turret.memory)" },
+  { trait: "boss", effect: "Huge hp, armored and regen.", counter: "Pierce + focus fire from several turrets" },
+];
+
+export interface RecipeDoc {
+  name: string;
+  needs: readonly UnlockKey[];
+  code: string;
+}
+
+export const RECIPES: readonly RecipeDoc[] = [
+  {
+    name: "Guard one stretch of road",
+    needs: [],
+    code: `def action(turret, enemies):
+    if enemies:
+        return fire(enemies[0])
+    return scan("hold", angle=90, width=40)`,
+  },
+  {
+    name: "Pierce only when it matters",
+    needs: ["traits"],
+    code: `def action(turret, enemies):
+    if not enemies:
+        return scan("spin", width=120)
+    e = enemies[0]
+    if "armored" in e.traits:
+        return fire(e, ammo="pierce")
+    return fire(e)`,
+  },
+  {
+    name: "Ride the heat",
+    needs: ["thermal"],
+    code: `def action(turret, enemies):
+    if not enemies:
+        return scan("spin", width=120)
+    if turret.heat > 75:
+        return fire(enemies[0], rate=0.6)
+    return fire(enemies[0], rate=1.8)`,
+  },
+  {
+    name: "Finish the weakest",
+    needs: ["health"],
+    code: `def action(turret, enemies):
+    if not enemies:
+        return scan("spin", width=120)
+    weakest = min(enemies, key=lambda e: e.hp)
+    return fire(weakest)`,
+  },
+  {
+    name: "Stick to one target",
+    needs: ["memory"],
+    code: `def action(turret, enemies):
+    if not enemies:
+        return scan("spin", width=120)
+    wanted = turret.memory.get("target")
+    for e in enemies:
+        if e.id == wanted:
+            return fire(e)
+    turret.memory["target"] = enemies[0].id
+    return fire(enemies[0])`,
+  },
+  {
+    name: "Lead the shot (Cannon)",
+    needs: ["predictor"],
+    code: `def action(turret, enemies):
+    if not enemies:
+        return scan("hold", angle=0, width=60)
+    return fire(predict(enemies[0], 0.4))`,
+  },
+];
+
+export const LIMIT_DOCS: readonly string[] = [
+  "CPU: each function call and loop step costs 1 op. Budget per call: 150 / 400 / 1000 / 2500 (CPU upgrades).",
+  "Deploy cost: 1 water per token. Comments and blank lines are free.",
+  "Code can only be deployed between waves.",
+  "Max 5000 characters, 20 print lines per call, 100 keys in turret.memory.",
+  "Blocked: import, open, eval, exec, classes, try/except, with, global, names starting with _.",
+];
