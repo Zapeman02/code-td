@@ -470,8 +470,8 @@ export class App {
         const x = effects[i + 1];
         const y = effects[i + 2];
         const t = turrets.find((v) => Math.fround(v.x) === x && Math.fround(v.y) === y);
-        if (t) this.sfx.play(t.type satisfies SoundName);
-      } else if (kind === FX_EXPLOSION) this.sfx.play("explosion", 0.8);
+        if (t) this.sfx.play(t.type satisfies SoundName, 0.7);
+      } else if (kind === FX_EXPLOSION) this.sfx.play("explosion", 0.3);
       else if (kind === FX_REWARD) {
         this.sfx.play("kill");
         this.sfx.play("water", 0.7);
