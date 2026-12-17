@@ -17,6 +17,7 @@ import type { GameClient } from "../game/client";
 import type { Snapshot, TurretView } from "../worker/protocol";
 import { createCompletions } from "./completions";
 import { button, el, setDisabled, setText, toggleClass, turretName } from "./dom";
+import { ScanPreview, findScan } from "./scanPreview";
 
 const DEBOUNCE_MS = 300;
 
@@ -100,6 +101,7 @@ export class Terminal {
   private readonly deployBtn: HTMLButtonElement;
   private readonly revertBtn: HTMLButtonElement;
   private readonly view: EditorView;
+  private readonly scanPreview = new ScanPreview();
 
   private turret: TurretView | null = null;
   private deployed = "";
@@ -306,6 +308,7 @@ export class Terminal {
         syntaxHighlighting(amberHighlight),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) this.onDocChanged();
+          if (u.docChanged || u.selectionSet) this.updateScanPreview();
         }),
       ],
     });
@@ -316,12 +319,18 @@ export class Terminal {
     toggleClass(this.locked, "hidden", !this.waveRunning && !this.runtimeError);
   }
 
+  private updateScanPreview(): void {
+    const state = this.view.state;
+    this.scanPreview.show(findScan(state.doc.toString(), state.doc.lineAt(state.selection.main.head).number));
+  }
+
   private get source(): string {
     return this.view.state.doc.toString();
   }
 
   private setDoc(source: string): void {
     this.view.setState(this.createState(source));
+    this.updateScanPreview();
     this.onDocChanged(0);
   }
 
@@ -472,6 +481,6 @@ export class Terminal {
     const foot = el("div", "ref-foot");
     if (locked > 0) foot.append(el("div", "ref-note", `+${locked} locked · unlock in later levels`));
     foot.append(button("MORE INFO", "btn-more-info", () => this.hooks.openManual(), "term-btn"));
-    this.reference.replaceChildren(el("div", "ref-head", "API"), list, foot);
+    this.reference.replaceChildren(el("div", "ref-head", "API"), list, foot, this.scanPreview.root);
   }
 }

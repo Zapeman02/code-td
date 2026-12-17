@@ -17,7 +17,7 @@ export interface UnlockDef {
 export const UNLOCKS: readonly UnlockDef[] = [
   { key: "health", name: "Health Sensor", description: "Read enemy hit points.", example: "if e.hp > 5: ...", attributes: ["hp", "max_hp"], functions: [], fireKeywords: [] },
   { key: "traits", name: "Trait Scanner", description: "See enemy traits: armored, shielded, fast, splitter, camo, regen, boss.", example: "if Trait.armored in e.traits: ...", attributes: ["traits"], functions: [], fireKeywords: [] },
-  { key: "tracking", name: "Tracking", description: "Enemy progress (0-1), speed (px/s) and distance to the turret (px).", example: "best = max(enemies, key=lambda e: e.progress)", attributes: ["progress", "speed", "distance"], functions: [], fireKeywords: [] },
+  { key: "tracking", name: "Tracking", description: "Enemy progress (0-1), speed and max_speed (px/s) and distance to the turret (px).", example: "best = max(enemies, key=lambda e: e.progress)", attributes: ["progress", "speed", "max_speed", "distance"], functions: [], fireKeywords: [] },
   { key: "thermal", name: "Thermal Sensor", description: "Read turret heat (0-100) and cooling, and set fire rate with rate=.", example: "fire(e, rate=1.5)", attributes: ["heat", "cooling"], functions: [], fireKeywords: ["rate"] },
   { key: "memory", name: "Memory Module", description: "turret.memory is a dict that survives between calls.", example: 'turret.memory["shots"] = turret.memory.get("shots", 0) + 1', attributes: ["memory"], functions: [], fireKeywords: [] },
   { key: "radar", name: "Radar", description: "Camo enemies appear in enemies.", example: "# camo enemies are now visible", attributes: [], functions: [], fireKeywords: [] },

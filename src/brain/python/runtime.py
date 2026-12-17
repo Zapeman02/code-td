@@ -16,7 +16,7 @@ HOOK_FUNCS = set(HOOK_NAMES.values())
 ABILITY_FUNCS = HOOK_FUNCS - {"guide"}
 ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS)}
 ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress": "tracking",
-               "speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
+               "speed": "tracking", "max_speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
 FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
@@ -201,9 +201,9 @@ def _require(attr):
 
 
 class Enemy:
-    __slots__ = ("id", "x", "y", "_hp", "_max_hp", "_traits", "_progress", "_speed", "_distance", "_dist")
+    __slots__ = ("id", "x", "y", "_hp", "_max_hp", "_traits", "_progress", "_speed", "_distance", "_dist", "_max_speed")
 
-    def __init__(self, id, x, y, hp, max_hp, traits, progress, speed, distance, dist):
+    def __init__(self, id, x, y, hp, max_hp, traits, progress, speed, distance, dist, max_speed):
         self.id = id
         self.x = x
         self.y = y
@@ -214,6 +214,7 @@ class Enemy:
         self._speed = speed
         self._distance = distance
         self._dist = dist
+        self._max_speed = max_speed
 
     @property
     def hp(self):
@@ -239,6 +240,11 @@ class Enemy:
     def speed(self):
         _require("speed")
         return self._speed
+
+    @property
+    def max_speed(self):
+        _require("max_speed")
+        return self._max_speed
 
     @property
     def distance(self):
@@ -338,9 +344,23 @@ def wait(seconds):
     return Action(3, _num(seconds, "seconds"))
 
 
-def scan(mode, width=120, angle=0, left=0, right=90):
-    return Action(4, SCAN_CODES[_choice(mode, "Scan", "scan mode")], _num(width, "width"), _num(angle, "angle"),
-                  _num(left, "left"), _num(right, "right"))
+SCAN_CCW = 10
+MAX_ARC = 350
+
+
+def scan(mode, width=120, angle=0, arc=90, clockwise=True, left=None, right=None):
+    code = SCAN_CODES[_choice(mode, "Scan", "scan mode")]
+    if not isinstance(clockwise, bool):
+        raise TypeError("clockwise must be True or False")
+    angle = _num(angle, "angle")
+    if left is None and right is None:
+        # Sweep centred on angle; left/right remain for older scripts.
+        half = min(max(_num(arc, "arc"), 0), MAX_ARC) / 2
+        left, right = angle - half, angle + half
+    else:
+        left = 0 if left is None else _num(left, "left")
+        right = 90 if right is None else _num(right, "right")
+    return Action(4, code + (0 if clockwise else SCAN_CCW), _num(width, "width"), angle, left, right)
 
 
 def predict(e, seconds):
@@ -735,9 +755,9 @@ def decide(buf, n_turrets):
         pos += 11
         enemies = []
         for k in range(n):
-            e = data[pos + k * 10:pos + k * 10 + 10]
-            enemies.append(Enemy(int(e[0]), e[8], e[9], e[1], e[2], int(e[3]), e[4], e[5], e[6], e[7]))
-        pos += n * 10
+            e = data[pos + k * 11:pos + k * 11 + 11]
+            enemies.append(Enemy(int(e[0]), e[8], e[9], e[1], e[2], int(e[3]), e[4], e[5], e[6], e[7], e[10]))
+        pos += n * 11
 
         slot = SLOTS.get(tid)
         if slot is None:

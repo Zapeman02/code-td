@@ -159,24 +159,25 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     id: "scan",
     group: "actions",
     label: "scan(mode, ...)",
-    signature: "scan(mode, width=120, angle=0, left=0, right=90)",
+    signature: "scan(mode, width=120, angle=0, arc=90, clockwise=True)",
     summary: "Look for enemies. Sets how the turret moves and how wide it sees.",
     description:
       "The turret keeps scanning until a new enemy enters its vision cone, then action() is called. width sets the vision cone: wide cones see short, narrow cones see far (range = base range × √(120 / width), max 2.5×). The width stays until the next scan().",
     params: [
       { name: "mode", type: "Scan", description: "Scan.spin, Scan.sweep or Scan.hold — see Scan modes." },
       { name: "width", type: "float", default: "120", description: "Vision cone in degrees, 20 – 360." },
-      { name: "angle", type: "float", default: "0", description: "hold only: direction to face. 0 = right, 90 = down, 180 = left, 270 = up." },
-      { name: "left", type: "float", default: "0", description: "sweep only: start angle." },
-      { name: "right", type: "float", default: "90", description: "sweep only: end angle (sweeps clockwise from left to right and back)." },
+      { name: "angle", type: "float", default: "0", description: "hold: direction to face. sweep: middle of the swing. 0 = right, 90 = down, 180 = left, 270 = up." },
+      { name: "arc", type: "float", default: "90", description: "sweep only: how many degrees the swing covers, split evenly around angle." },
+      { name: "clockwise", type: "bool", default: "True", description: "spin: turning direction. sweep: which end the swing starts from (clockwise starts at the counter-clockwise end)." },
     ],
     returns: "Action",
     examples: [
       'return scan(Scan.spin, width=120)',
-      'return scan(Scan.sweep, left=0, right=120, width=40)',
+      'return scan(Scan.sweep, angle=90, arc=120, width=40)',
+      'return scan(Scan.spin, clockwise=False)',
       'return scan(Scan.hold, angle=90, width=30)',
     ],
-    notes: ["Spin and sweep rotate at half the turret's turn speed. Hold turns to the angle at full speed and stays."],
+    notes: ["Spin and sweep rotate at half the turret's turn speed. Hold turns to the angle at full speed and stays.", "Older scripts may still pass left= and right= to sweep between two angles."],
   },
   {
     id: "print",
@@ -252,6 +253,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
   },
   { id: "enemy.progress", group: "enemy", label: ".progress", signature: "e.progress", summary: "How far along the road, 0.0 – 1.0.", description: "1.0 means it reaches your base.", examples: ["first = max(enemies, key=lambda e: e.progress)"], unlock: "tracking" },
   { id: "enemy.speed", group: "enemy", label: ".speed", signature: "e.speed", summary: "Current speed in px/s.", description: "Includes slows and freezes (0 when frozen).", examples: ["fastest = max(enemies, key=lambda e: e.speed)"], unlock: "tracking" },
+  { id: "enemy.max_speed", group: "enemy", label: ".max_speed", signature: "e.max_speed", summary: "Normal speed in px/s.", description: "The enemy's speed without slows or freezes. Compare with e.speed to see if it is slowed.", examples: ["if e.speed < e.max_speed:\n    # already slowed\n    pass"], unlock: "tracking" },
   { id: "enemy.distance", group: "enemy", label: ".distance", signature: "e.distance", summary: "Distance from this turret in px.", description: "Handy for picking the closest enemy.", examples: ["closest = min(enemies, key=lambda e: e.distance)"], unlock: "tracking" },
   {
     id: "builtins",
@@ -272,7 +274,7 @@ export interface ScanModeDoc {
 
 export const SCAN_MODE_DOCS: readonly ScanModeDoc[] = [
   { mode: "spin", summary: "Rotates clockwise forever. Sees everything around it eventually, but only briefly.", example: 'scan(Scan.spin, width=120)' },
-  { mode: "sweep", summary: "Swings back and forth between left and right. Good for covering one stretch of road.", example: 'scan(Scan.sweep, left=0, right=120, width=40)' },
+  { mode: "sweep", summary: "Swings back and forth over arc degrees centred on angle. Good for covering one stretch of road.", example: 'scan(Scan.sweep, angle=90, arc=120, width=40)' },
   { mode: "hold", summary: "Faces one direction and stays. With a narrow width it sees very far.", example: 'scan(Scan.hold, angle=90, width=30)' },
 ];
 

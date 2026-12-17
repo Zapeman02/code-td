@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 
 function enemy(id: number): DecisionEnemy {
-  return { id, hp: 10, maxHp: 10, traits: 0, progress: 0.2, speed: 50, distance: 100, pathDist: 100, x: 10, y: 20 };
+  return { id, hp: 10, maxHp: 10, traits: 0, progress: 0.2, speed: 50, maxSpeed: 50, distance: 100, pathDist: 100, x: 10, y: 20 };
 }
 
 function request(turretId: number): DecisionRequest {

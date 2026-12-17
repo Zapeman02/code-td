@@ -616,7 +616,7 @@ export class World {
         const scanSpeed = t.stats.turnSpeed * SCAN_SPEED_MUL;
         const turn = t.stats.turnSpeed * DT;
         if (action.mode === "spin") {
-          t.angle = normAngle(t.angle + scanSpeed * DT);
+          t.angle = normAngle(t.angle + (action.clockwise === false ? -1 : 1) * scanSpeed * DT);
         } else if (action.mode === "sweep") {
           const arc = normAngle(action.right - action.left);
           if (arc === 0) {
@@ -1110,6 +1110,7 @@ export class World {
       traits: e.traitMask(),
       progress: e.dist / this.path.length,
       speed: e.speedNow,
+      maxSpeed: e.def.speed,
       distance: Math.hypot(e.x - t.x, e.y - t.y),
       pathDist: e.dist,
       x: e.x,
@@ -1317,16 +1318,18 @@ export class World {
         const left = normAngle(finite(a.left));
         const right = normAngle(finite(a.right));
         t.width = width;
+        const clockwise = a.clockwise !== false;
         if (a.mode === "sweep") {
-          t.sweepPos = 0;
-          t.sweepDir = 1;
+          // Counter-clockwise sweeps start at the right end and swing back.
+          t.sweepPos = clockwise ? 0 : normAngle(right - left);
+          t.sweepDir = clockwise ? 1 : -1;
         }
-        t.action = { kind: "scan", mode: a.mode, width, angle, left, right };
+        t.action = { kind: "scan", mode: a.mode, width, angle, left, right, clockwise };
         t.lastDecision =
           a.mode === "hold"
             ? `scan hold ${Math.round(angle)}° w${width}`
             : a.mode === "spin"
-              ? `scan spin w${width}`
+              ? `scan spin${clockwise ? "" : " ccw"} w${width}`
               : `scan sweep ${Math.round(left)}°-${Math.round(right)}° w${width}`;
         return;
       }

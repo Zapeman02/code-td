@@ -51,6 +51,8 @@ export class ApiDiagram {
     const turretH = HEAD + turret.length * ROW + 6;
     const enemyH = HEAD + enemy.length * ROW + 6;
     const enemyY = 6 + turretH + 12;
+    // Grow with the field lists so the Enemy box is never cut off.
+    this.root.setAttribute("viewBox", `0 0 ${W} ${Math.max(H, enemyY + enemyH + 6)}`);
     const act = { x: 360, y: 138, w: 200, h: 60 };
     const right = { x: 690, w: 200, h: 44 };
     const ys = [30, 100, 170];

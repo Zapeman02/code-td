@@ -15,6 +15,8 @@ export interface DecisionEnemy {
   progress: number;
   /** Current effective speed in px/s (after slow/freeze). */
   speed: number;
+  /** Normal speed in px/s, without slows. */
+  maxSpeed: number;
   /** Distance from the turret in px. */
   distance: number;
   /** Distance travelled along the path in px (used by predict()). */
@@ -46,7 +48,7 @@ export interface DecisionRequest {
 export type Action =
   | { kind: "fire"; target: { enemyId: number } | Point; ammo: Ammo; rate: number }
   | { kind: "wait"; seconds: number }
-  | { kind: "scan"; mode: ScanMode; width: number; angle: number; left: number; right: number }
+  | { kind: "scan"; mode: ScanMode; width: number; angle: number; left: number; right: number; clockwise?: boolean }
   | { kind: "error"; stall: number }
   /** Hooks only: the hook is missing or empty, run the ability's default. */
   | { kind: "default" };

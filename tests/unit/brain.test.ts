@@ -7,7 +7,7 @@ import { loadTestBrain } from "./pyodide";
 let brain: PyBrain;
 
 function enemy(id: number, over: Partial<DecisionEnemy> = {}): DecisionEnemy {
-  return { id, hp: 10, maxHp: 10, traits: 0, progress: 0.2, speed: 50, distance: 100, pathDist: 100, x: 10, y: 20, ...over };
+  return { id, hp: 10, maxHp: 10, traits: 0, progress: 0.2, speed: 50, maxSpeed: 50, distance: 100, pathDist: 100, x: 10, y: 20, ...over };
 }
 
 function request(turretId: number, enemies: DecisionEnemy[] = []): DecisionRequest {
@@ -159,6 +159,20 @@ describe("PyBrain", () => {
     expect(decision.action).toMatchObject({ kind: "fire", target: { x: 100, y: 30 } });
     const clamped = run(src, [enemy(1, { pathDist: 150, speed: 100 })]);
     expect(clamped.decision.action).toMatchObject({ target: { x: 100, y: 100 } });
+  });
+
+  it("scan sweeps around angle by arc and passes the direction", () => {
+    const sweep = run("def action(turret, enemies):\n    return scan(Scan.sweep, angle=90, arc=60, clockwise=False)\n", []);
+    expect(sweep.decision.action).toMatchObject({ kind: "scan", mode: "sweep", left: 60, right: 120, clockwise: false });
+    const spin = run("def action(turret, enemies):\n    return scan(Scan.spin)\n", []);
+    expect(spin.decision.action).toMatchObject({ kind: "scan", mode: "spin", clockwise: true });
+  });
+
+  it("exposes max_speed next to the current speed", () => {
+    brain.setUnlocks(new Set(["tracking"]));
+    const src = "def action(turret, enemies):\n    e = enemies[0]\n    return fire(e) if e.speed < e.max_speed else wait(1)\n";
+    expect(run(src, [enemy(1, { speed: 20, maxSpeed: 60 })]).decision.action).toMatchObject({ kind: "fire" });
+    expect(run(src, [enemy(2, { speed: 60, maxSpeed: 60 })]).decision.action).toMatchObject({ kind: "wait" });
   });
 
   it("reports an error for turrets without code", () => {

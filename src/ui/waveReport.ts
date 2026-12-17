@@ -3,13 +3,18 @@ import type { WaveStats } from "../sim/world";
 import { button, el } from "./dom";
 
 const MAX_LEAK_ROWS = 4;
+const SHOW_SECONDS = 5;
 
 /** Post-wave card: how the code spent the wave and what got through. */
 export class WaveReport {
   private readonly root = el("div", "plate wave-report hidden");
+  private readonly timer = el("div", "wr-timer");
+  private tick = 0;
 
   constructor(parent: HTMLElement) {
     this.root.dataset.testid = "wave-report";
+    // Clicking the report keeps it open.
+    this.root.addEventListener("click", () => this.pin());
     parent.append(this.root);
   }
 
@@ -32,7 +37,9 @@ export class WaveReport {
       if (s.leaks.length > MAX_LEAK_ROWS) leaks.append(el("div", "wr-more", `… ${s.leaks.length - MAX_LEAK_ROWS} more`));
     }
     const head = el("div", "wr-head");
-    head.append(el("div", "wr-title", `WAVE ${wave} REPORT`), button("×", "btn-wave-report-close", () => this.hide(), "btn small"));
+    const title = el("div", "wr-title-row");
+    title.append(this.timer, el("div", "wr-title", `WAVE ${wave} REPORT`));
+    head.append(title, button("×", "btn-wave-report-close", () => this.hide(), "btn small"));
     this.root.replaceChildren(
       head,
       stat("SHOTS", String(s.shots)),
@@ -42,9 +49,33 @@ export class WaveReport {
       leaks,
     );
     this.root.classList.remove("hidden");
+    this.countdown();
   }
 
   hide(): void {
+    window.clearInterval(this.tick);
     this.root.classList.add("hidden");
+  }
+
+  private pin(): void {
+    window.clearInterval(this.tick);
+    this.timer.classList.add("hidden");
+  }
+
+  private countdown(): void {
+    this.timer.classList.remove("hidden");
+    window.clearInterval(this.tick);
+    let left = SHOW_SECONDS;
+    this.timer.textContent = String(left);
+    this.timer.style.setProperty("--wr-time", `${SHOW_SECONDS}s`);
+    // Restart the ring animation for this report.
+    this.timer.classList.remove("run");
+    void this.timer.offsetWidth;
+    this.timer.classList.add("run");
+    this.tick = window.setInterval(() => {
+      left--;
+      if (left <= 0) this.hide();
+      else this.timer.textContent = String(left);
+    }, 1000);
   }
 }

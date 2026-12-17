@@ -155,6 +155,8 @@ button:disabled { cursor: default; }
 .term-archive:disabled { opacity: 0.5; }
 .term-body { display: flex; flex: 1; min-height: 0; }
 .term-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.scan-preview { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #5a3d15; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.scan-preview-text { font-family: var(--code-font); font-size: 10px; color: #ffb000; text-align: center; line-height: 1.3; }
 .term-locked { background: #3a1a0a; color: #e0643a; font-size: 12px; letter-spacing: 2px; padding: 5px 12px; border-bottom: 1px dashed #5a3d15; }
 .editor { flex: 1; min-height: 0; overflow: hidden; }
 .editor .cm-editor { height: 100%; }
@@ -344,7 +346,8 @@ button:disabled { cursor: default; }
 .ws-arrow.right { right: 22px; }
 .ws-page { position: absolute; left: 0; right: 0; top: 70px; text-align: center; font-size: 13px; letter-spacing: 4px; color: #8a7a66; }
 .ws-tree { padding: 10px 10px 12px; }
-.ws-turret { font-size: 22px; letter-spacing: 5px; color: var(--sand); text-align: center; margin-bottom: 8px; }
+.ws-turret { font-size: 22px; letter-spacing: 5px; color: var(--sand); margin-bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ws-pic { flex: none; background: radial-gradient(circle, rgba(0,0,0,0.45), rgba(0,0,0,0) 70%); }
 .ws-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ws-path { display: flex; flex-direction: column; gap: 6px; }
 .ws-path .path-name { text-align: center; }
@@ -433,6 +436,12 @@ button:disabled { cursor: default; }
 .wave-report { position: absolute; left: 14px; top: 14px; width: 260px; display: flex; flex-direction: column; gap: 3px; z-index: 4; animation: toast-in var(--fast) ease-out; }
 .wr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .wr-title { font-size: 15px; letter-spacing: 4px; color: var(--sand); }
+.wr-title-row { display: flex; align-items: center; gap: 8px; }
+@property --wr-left { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+.wr-timer { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--bone);
+  background: radial-gradient(#241e1a 58%, transparent 60%), conic-gradient(var(--amber) var(--wr-left), rgba(255,255,255,0.08) 0); }
+.wr-timer.run { animation: wr-drain var(--wr-time) linear forwards; }
+@keyframes wr-drain { from { --wr-left: 100%; } to { --wr-left: 0%; } }
 .wr-stat { display: flex; justify-content: space-between; font-size: 13px; letter-spacing: 2px; color: #a8987f; }
 .wr-stat b { color: var(--bone); font-weight: normal; }
 .wr-leaks { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }

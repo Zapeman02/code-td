@@ -59,4 +59,5 @@ test("wave report after a wave, hotkey list on ?", async ({ page }) => {
   await page.screenshot({ path: "test-results/wave-report.png" });
   await page.getByTestId("btn-hotkeys-close").click();
   await expect(page.getByTestId("hotkeys")).toBeHidden();
+  await expect(page.getByTestId("wave-report")).toBeHidden({ timeout: 8000 });
 });

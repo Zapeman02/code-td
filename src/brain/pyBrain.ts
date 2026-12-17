@@ -17,8 +17,10 @@ import { AMMO_TYPES, HOOK_IDS, SCAN_MODES, TURRET_TYPES } from "../shared/codes"
 import type { UnlockKey } from "../shared/codes";
 
 const HEADER = 11;
-const ENEMY_FIELDS = 10;
+const ENEMY_FIELDS = 11;
 const RESULT_FIELDS = 9;
+/** Added to the scan mode code for counter-clockwise scans. */
+const SCAN_CCW = 10;
 const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
 const FALLBACK_STALL = 1;
 
@@ -195,6 +197,7 @@ function encode(requests: readonly DecisionRequest[]): Float64Array {
       buf[i++] = e.pathDist;
       buf[i++] = e.x;
       buf[i++] = e.y;
+      buf[i++] = e.maxSpeed;
     }
   }
   return buf;
@@ -210,7 +213,7 @@ function decodeAction(r: number[], o: number): Action {
     case 3:
       return { kind: "wait", seconds: p1 };
     case 4:
-      return { kind: "scan", mode: SCAN_MODES[p1] ?? "spin", width: p2, angle: p3, left: p4, right: p5 };
+      return { kind: "scan", mode: SCAN_MODES[p1 % SCAN_CCW] ?? "spin", width: p2, angle: p3, left: p4, right: p5, clockwise: p1 < SCAN_CCW };
     case 5:
       return { kind: "default" };
     default:

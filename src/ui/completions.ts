@@ -43,7 +43,7 @@ const KWARGS: Record<string, Option[]> = {
     { label: "ammo=", type: "keyword" },
     { label: "rate=", unlock: "thermal", type: "keyword" },
   ],
-  scan: ["width=", "angle=", "left=", "right="].map((label) => ({ label, type: "keyword" })),
+  scan: ["width=", "angle=", "arc=", "clockwise="].map((label) => ({ label, type: "keyword" })),
 };
 
 /** Name of the call the cursor is inside, looking back on this line only. */

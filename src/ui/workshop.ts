@@ -2,6 +2,7 @@ import { TURRETS, type UpgradeTier } from "../data/towers";
 import { starsAvailable, tierLock, type Progress } from "../save/progress";
 import type { TurretType } from "../shared/codes";
 import { RELEASED_TURRETS } from "../data/levels";
+import { drawTurretIcon } from "../render/sprites";
 import { button, el } from "./dom";
 import { padlockIcon } from "./svg";
 
@@ -13,6 +14,25 @@ export interface WorkshopActions {
 /** Spend stars on upgrade tiers: one tree per turret, two paths of three tiers. */
 /** Turrets per page; the arrows flip to the next chapter's turrets. */
 const PAGE_SIZE = 4;
+
+const PIC_W = 76;
+const PIC_H = 56;
+const PIC_ZOOM = 2.4;
+
+function turretPicture(type: TurretType): HTMLCanvasElement {
+  const canvas = el("canvas", "ws-pic");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(PIC_W * dpr);
+  canvas.height = Math.round(PIC_H * dpr);
+  canvas.style.width = `${PIC_W}px`;
+  canvas.style.height = `${PIC_H}px`;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.scale(dpr * PIC_ZOOM, dpr * PIC_ZOOM);
+    drawTurretIcon(ctx, type, PIC_W / PIC_ZOOM / 2 - 4, PIC_H / PIC_ZOOM / 2);
+  }
+  return canvas;
+}
 
 export class Workshop {
   private readonly root = el("div", "screen workshop hidden");
@@ -69,7 +89,9 @@ export class Workshop {
   private tree(p: Progress, type: TurretType): HTMLElement {
     const def = TURRETS[type];
     const box = el("div", "plate ws-tree");
-    box.append(el("div", "ws-turret", def.name.toUpperCase()));
+    const head = el("div", "ws-turret");
+    head.append(turretPicture(type), el("span", "", def.name.toUpperCase()));
+    box.append(head);
     const paths = el("div", "ws-paths");
     for (const path of [0, 1] as const) {
       const col = el("div", "ws-path");
