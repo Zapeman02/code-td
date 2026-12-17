@@ -1,5 +1,6 @@
 import { WIN_WAVE } from "../data/economy";
-import { FREEPLAY, type SpawnGroup } from "../data/rounds";
+import { FREEPLAY, ROUNDS, type SpawnGroup } from "../data/rounds";
+import { enemyThreat, waveThreat } from "../data/threat";
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -12,21 +13,30 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
+/** Threat of the last hand-written wave: freeplay grows from there. */
+const START_THREAT = waveThreat(ROUNDS[ROUNDS.length - 1]);
+
+/** A threat budget that grows every wave, split evenly over the groups; bosses come out of it first. */
 export function freeplayWave(wave: number, base = WIN_WAVE): { groups: SpawnGroup[]; hpMul: number } {
   const k = wave - base;
   const rand = mulberry32(wave);
-  const hpMul = FREEPLAY.hpGrowth ** k;
+  const hpMul = FREEPLAY.startHpMul * FREEPLAY.hpGrowth ** k;
+  let budget = START_THREAT * FREEPLAY.threatGrowth ** k;
   const groups: SpawnGroup[] = [];
+  if (k % FREEPLAY.bossEvery === 0) {
+    const count = k / FREEPLAY.bossEvery;
+    groups.push({ enemy: "boss", count, interval: 4, delay: 0 });
+    budget -= count * enemyThreat("boss", hpMul);
+  }
+  const share = budget / FREEPLAY.groupsPerWave;
   for (let i = 0; i < FREEPLAY.groupsPerWave; i++) {
+    const enemy = FREEPLAY.pool[Math.floor(rand() * FREEPLAY.pool.length)];
     groups.push({
-      enemy: FREEPLAY.pool[Math.floor(rand() * FREEPLAY.pool.length)],
-      count: FREEPLAY.baseCount + FREEPLAY.countPerWave * k,
+      enemy,
+      count: Math.max(1, Math.round(share / enemyThreat(enemy, hpMul))),
       interval: Math.max(FREEPLAY.minInterval, FREEPLAY.baseInterval - FREEPLAY.intervalPerWave * k),
       delay: i * 3,
     });
-  }
-  if (k % FREEPLAY.bossEvery === 0) {
-    groups.push({ enemy: "boss", count: k / FREEPLAY.bossEvery, interval: 4, delay: 0 });
   }
   return { groups, hpMul };
 }

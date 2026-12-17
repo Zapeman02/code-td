@@ -410,9 +410,9 @@ describe("spawner", () => {
 describe("freeplay", () => {
   it("is deterministic with bosses", () => {
     expect(freeplayWave(31)).toEqual(freeplayWave(31));
-    expect(freeplayWave(31).hpMul).toBeCloseTo(FREEPLAY.hpGrowth);
+    expect(freeplayWave(31).hpMul).toBeCloseTo(FREEPLAY.startHpMul * FREEPLAY.hpGrowth);
     expect(freeplayWave(31).groups.length).toBe(FREEPLAY.groupsPerWave);
-    expect(freeplayWave(35).groups.some((g) => g.enemy === "boss")).toBe(true);
+    expect(freeplayWave(35).groups.filter((g) => g.enemy === "boss")).toHaveLength(1);
   });
 });
 

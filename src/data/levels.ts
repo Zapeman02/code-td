@@ -5,6 +5,7 @@ import { MAP_STYLES, generateMap } from "./mapGen";
 import { MAPS, type MapDef, type MapTheme } from "./maps";
 import { mulberry32 } from "../sim/freeplay";
 import { ROUNDS, g, type SpawnGroup } from "./rounds";
+import { enemyThreat } from "./threat";
 
 export interface LevelDef {
   id: string;
@@ -78,7 +79,7 @@ interface ChapterSpec {
   /** Enemies the waves draw from, easiest first: early waves only use the first few. */
   pool: readonly EnemyType[];
   startWater: number;
-  /** Enemy count multiplier for the chapter's first level. */
+  /** Wave threat multiplier for the chapter's first level. */
   size: number;
   hpMul: number;
   /** Levels (0-based) whose map or draw came out too hard: they get fewer enemies. */
@@ -103,7 +104,7 @@ const EASIER = 0.75;
 /** Seconds between the groups of one wave. */
 const GROUP_GAP = 3;
 
-/** Waves grow within a level and from level to level; the chapter's last level ends with a boss. */
+/** Wave threat grows within a level and from level to level; the chapter's last level ends with a boss. */
 function chapterWaves(spec: ChapterSpec, index: number): SpawnGroup[][] {
   const rnd = mulberry32(spec.chapter * 1000 + index * 37);
   const waves: SpawnGroup[][] = [];
@@ -114,8 +115,8 @@ function chapterWaves(spec: ChapterSpec, index: number): SpawnGroup[][] {
     for (let k = 0; k < groups; k++) {
       const open = Math.min(spec.pool.length, 3 + Math.floor(w / 2));
       const enemy = spec.pool[Math.floor(rnd() * open)];
-      const base = BASE_COUNT[enemy];
-      wave.push(g(enemy, Math.max(2, Math.round(base * scale)), Math.max(0.15, BASE_INTERVAL[enemy] / (1 + 0.12 * w)), k * GROUP_GAP));
+      const count = Math.max(2, Math.round((GROUP_THREAT * scale) / enemyThreat(enemy)));
+      wave.push(g(enemy, count, Math.max(0.15, BASE_INTERVAL[enemy] / (1 + 0.12 * w)), k * GROUP_GAP));
     }
     waves.push(wave);
   }
@@ -123,8 +124,9 @@ function chapterWaves(spec: ChapterSpec, index: number): SpawnGroup[][] {
   return waves;
 }
 
-/** Enemies per group at scale 1, and seconds between them: tough enemies come fewer and slower. */
-const BASE_COUNT: Record<EnemyType, number> = { basic: 14, fast: 12, armored: 6, shielded: 8, splitter: 5, camo: 7, regen: 5, boss: 1 };
+/** Threat of one group at scale 1: tough enemies come fewer, so every draw weighs the same. */
+const GROUP_THREAT = 60;
+/** Seconds between spawns: tough enemies come slower. */
 const BASE_INTERVAL: Record<EnemyType, number> = { basic: 0.4, fast: 0.35, armored: 0.8, shielded: 0.6, splitter: 0.9, camo: 0.6, regen: 0.9, boss: 4 };
 
 function generatedChapter(spec: ChapterSpec): LevelDef[] {
@@ -151,7 +153,7 @@ export const LEVELS: readonly LevelDef[] = [
     [g("basic", 12, 0.8)],
     [g("fast", 8, 0.8), g("basic", 10, 0.6, 3)],
     [g("basic", 20, 0.5), g("fast", 8, 0.7, 4)],
-    [g("fast", 18, 0.4)],
+    [g("fast", 30, 0.3)],
     [g("basic", 25, 0.4), g("fast", 12, 0.5, 4)],
   ]),
   level("l3", "Iron Column", 2, 800, ["traits"], 10, { x: 760, y: 590 }, [
@@ -175,14 +177,14 @@ export const LEVELS: readonly LevelDef[] = [
     [g("shielded", 12, 0.7), g("fast", 15, 0.4, 3)],
     [g("shielded", 15, 0.6), g("armored", 8, 1.0, 4)],
     [g("armored", 12, 0.7), g("shielded", 15, 0.5, 3)],
-    [g("shielded", 25, 0.4), g("fast", 25, 0.3, 4)],
+    [g("shielded", 35, 0.35), g("fast", 30, 0.3, 4)],
     [g("shielded", 30, 0.35), g("armored", 15, 0.6, 3)],
   ]),
   level("l6", "Convoy", 1, 1300, ["memory"], 16, { x: 1150, y: 380 }, [
     [g("splitter", 4, 1.4), g("basic", 12, 0.5, 2)],
     [g("splitter", 6, 1.1), g("fast", 10, 0.5, 4)],
     [g("armored", 8, 0.9), g("splitter", 6, 1.0, 4)],
-    [g("splitter", 10, 0.8), g("shielded", 10, 0.6, 3)],
+    [g("splitter", 11, 0.8), g("shielded", 12, 0.6, 3)],
     [g("splitter", 14, 0.7), g("armored", 10, 0.7, 3)],
     [g("splitter", 18, 0.6), g("fast", 25, 0.3, 2), g("shielded", 12, 0.5, 5)],
   ]),
@@ -195,51 +197,51 @@ export const LEVELS: readonly LevelDef[] = [
     [g("camo", 24, 0.4), g("splitter", 12, 0.6, 2), g("shielded", 15, 0.5, 5)],
   ]),
   level("l8", "The Warlord", 3, 2000, ["predictor"], 20, { x: 1150, y: 160 }, [
-    [g("regen", 6, 1.3), g("armored", 8, 0.7, 3)],
+    [g("regen", 6, 1.3), g("armored", 6, 0.8, 3)],
     [g("regen", 6, 1.1), g("splitter", 6, 0.9, 3), g("camo", 5, 0.8, 6)],
     [g("shielded", 20, 0.4), g("regen", 8, 0.9, 4)],
     [g("splitter", 15, 0.6), g("camo", 8, 0.7, 3)],
-    [g("regen", 15, 0.7), g("armored", 18, 0.5, 3), g("fast", 30, 0.2, 6)],
+    [g("regen", 15, 0.7), g("armored", 11, 0.5, 3), g("fast", 30, 0.2, 6)],
     [g("boss", 1, 1), g("armored", 8, 0.7, 3)],
   ]),
   level2("m1", "Salt Gate", 4, 2000, ["missile"], 22, { x: 470, y: 610 }, [
     [g("armored", 10, 0.8), g("fast", 20, 0.3, 3)],
     [g("splitter", 10, 0.8), g("shielded", 15, 0.5, 4)],
-    [g("regen", 10, 0.8), g("camo", 10, 0.6, 3)],
-    [g("armored", 20, 0.5), g("splitter", 12, 0.6, 4)],
+    [g("regen", 14, 0.7), g("camo", 12, 0.55, 3)],
     [g("fast", 50, 0.15), g("regen", 14, 0.6, 3)],
+    [g("armored", 20, 0.5), g("splitter", 12, 0.6, 4)],
     [g("armored", 25, 0.4), g("shielded", 25, 0.35, 3), g("camo", 15, 0.5, 6)],
   ]),
   level2("m2", "Brine Run", 5, 2200, [], 22, { x: 610, y: 470 }, [
     [g("basic", 30, 0.3), g("fast", 12, 0.4, 4)],
-    [g("shielded", 14, 0.55), g("armored", 6, 0.9, 4)],
-    [g("splitter", 6, 1.0), g("regen", 4, 1.2, 4)],
     [g("camo", 14, 0.55), g("fast", 20, 0.3, 3)],
-    [g("regen", 10, 0.8), g("armored", 12, 0.6, 3)],
+    [g("splitter", 6, 1.0), g("regen", 4, 1.2, 4)],
+    [g("shielded", 14, 0.55), g("armored", 6, 0.9, 4)],
     [g("splitter", 8, 0.9), g("shielded", 16, 0.45, 3), g("regen", 4, 1.1, 6)],
+    [g("regen", 10, 0.8), g("armored", 12, 0.6, 3)],
   ]),
   level2("m3", "Crust Line", 6, 2000, [], 24, { x: 770, y: 600 }, [
     [g("splitter", 8, 0.8), g("basic", 20, 0.35, 3)],
     [g("fast", 35, 0.2), g("splitter", 6, 0.8, 4)],
-    [g("armored", 12, 0.7), g("splitter", 8, 0.7, 4)],
     [g("splitter", 14, 0.6), g("regen", 6, 0.9, 3)],
+    [g("armored", 12, 0.7), g("splitter", 8, 0.7, 4)],
     [g("shielded", 28, 0.35), g("splitter", 12, 0.55, 3)],
     [g("splitter", 18, 0.5), g("armored", 15, 0.55, 3), g("fast", 25, 0.2, 6)],
   ]),
   level2("m4", "White Out", 4, 2200, [], 24, { x: 900, y: 440 }, [
     [g("camo", 15, 0.6), g("basic", 25, 0.3, 3)],
     [g("camo", 20, 0.5), g("shielded", 15, 0.5, 4)],
-    [g("camo", 25, 0.4), g("armored", 12, 0.6, 3)],
     [g("regen", 14, 0.6), g("camo", 25, 0.35, 3)],
+    [g("camo", 25, 0.4), g("armored", 12, 0.6, 3)],
     [g("camo", 35, 0.3), g("splitter", 14, 0.5, 3)],
     [g("camo", 45, 0.25), g("armored", 20, 0.4, 3), g("regen", 14, 0.6, 6)],
   ]),
   level2("m5", "Reed Hunt", 6, 2400, [], 26, { x: 1060, y: 560 }, [
     [g("regen", 6, 1.1), g("armored", 6, 0.9, 3)],
-    [g("armored", 14, 0.65), g("fast", 20, 0.3, 4)],
     [g("regen", 10, 0.8), g("shielded", 16, 0.45, 3)],
-    [g("boss", 1, 1), g("armored", 8, 0.8, 3)],
+    [g("armored", 14, 0.65), g("fast", 20, 0.3, 4)],
     [g("regen", 14, 0.6), g("splitter", 10, 0.7, 3), g("camo", 12, 0.6, 5)],
+    [g("boss", 1, 1), g("armored", 8, 0.8, 3)],
     [g("armored", 20, 0.45), g("regen", 14, 0.6, 3), g("shielded", 20, 0.4, 6)],
   ]),
   level2("m6", "The Salt King", 5, 3200, [], 28, { x: 1100, y: 300 }, [
