@@ -66,7 +66,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     signature: "def on_shotgun(turret, enemies):\ndef on_mortar(turret, enemies):",
     summary: "Ability hooks: called when an upgrade ability is loaded.",
     description:
-      "Some upgrade tiers (Gunner Shotgun, Cannon Mortar) add an ability with its own reload. When it is loaded and there is something to hit, the hook is called instead of action(). Unlocking the tier in the workshop adds an empty stub to your script; it is greyed out until you buy the tier on the turret. An empty hook (only pass or comments) uses the default behaviour.",
+      "Some upgrade tiers (Gunner Shotgun, Cannon Mortar) add an ability with its own reload. When it is loaded and there is something to hit, the hook is called instead of action(). Unlocking the tier in the workshop adds the hook to your script with the default behaviour written out; it is greyed out until you buy the tier on the turret. A missing or empty hook (only pass or comments) also uses the default behaviour.",
     params: [
       { name: "turret", type: "Turret", description: "Same as in action()." },
       { name: "enemies", type: "list[Enemy]", description: "Shotgun: enemies in the vision cone. Mortar: every enemy on the map. enemies[0] is furthest along the road." },
@@ -90,7 +90,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     description:
       "The turret rotates toward the target at its turn speed and fires when it is aimed within 5°. After the shot and its cooldown, action() is called again. If an enemy target leaves the vision cone or dies first, action() is called again.",
     params: [
-      { name: "target", type: "Enemy | (x, y)", description: "An enemy from enemies, or a map point as a tuple. Points are useful for the Cannon and with predict()." },
+      { name: "target", type: "Enemy | (x, y)", description: "An enemy from enemies, or a map point as a tuple. Points are useful for the Cannon and with predict(). A point beyond the turret's range is pulled in to the range edge (the Mortar hook is the exception)." },
       { name: "ammo", type: "Ammo", default: "Ammo.normal", description: "Ammo type. Each turret only accepts its own types (see Ammo table). Costs water per shot; if you can't afford it, Ammo.normal is fired." },
       { name: "rate", type: "float", default: "1.0", description: "Fire-rate multiplier, 0.25 – 3.0. Cooldown = base / rate. Heat per shot = base heat × rate². Requires Thermal Sensor." },
     ],
@@ -332,7 +332,7 @@ export const RECIPES: readonly RecipeDoc[] = [
 
 export const LIMIT_DOCS: readonly string[] = [
   "CPU: each function call and loop step costs 1 op. Budget per call: 150 / 400 / 1000 / 2500 (CPU upgrades).",
-  "Deploy cost: 7 water per line of code. Comments and blank lines are free.",
+  "Deploy cost: 1 water per token you add or change since the last deploy. Comments, blank lines and deletions are free.",
   "Code can only be deployed between waves, or while the game is paused on a code error.",
   "Max 5000 characters, 20 print lines per call, 100 keys in turret.memory.",
   "Blocked: import, open, eval, exec, classes, try/except, with, global, names starting with _.",

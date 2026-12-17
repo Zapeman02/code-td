@@ -1,4 +1,5 @@
 import ast
+import difflib
 import io
 import math
 import sys
@@ -472,6 +473,24 @@ def validate(source):
             errors.add((1, 0, "Define the function: def action(turret, enemies):"))
 
     return sorted(errors, key=lambda e: (e[0], e[1])), lines
+
+
+def _code_tokens(source):
+    return [t.string for t in tokenize.generate_tokens(io.StringIO(source).readline) if t.type not in IGNORED_TOKENS]
+
+
+def diff_tokens(old, new):
+    """Tokens inserted or replaced going from old to new; comments, blank lines and deletions are free."""
+    try:
+        b = _code_tokens(new)
+    except Exception:
+        return 0
+    try:
+        a = _code_tokens(old)
+    except Exception:
+        a = []
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return sum(j2 - j1 for tag, _, _, j1, j2 in matcher.get_opcodes() if tag in ("replace", "insert"))
 
 
 def _two_args(a):

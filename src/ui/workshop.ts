@@ -23,7 +23,7 @@ export class Workshop {
     const right = el("div", "world-head-right");
     right.append(this.stars, button("WORLD MAP", "btn-workshop-back", () => this.actions.back()));
     head.append(title, right);
-    const hint = el("div", "ws-hint", "Unlocked tiers can be bought with water on any turret in a level. Only one path per turret can reach tier 3.");
+    const hint = el("div", "ws-hint", "Unlocked tiers can be bought with water on any turret in a level. A turret can take tier 1 on both paths, then specializes in one.");
     this.root.append(head, this.grid, hint);
     stage.append(this.root);
   }
@@ -79,7 +79,7 @@ export class Workshop {
       reason.append(padlockIcon(11), document.createTextNode(` ${lock.toUpperCase()}`));
       node.append(reason);
     }
-    const hook = tier.ability ? `\n\nCode it with:\ndef on_${tier.ability.id}(turret, enemies):\n    ${tier.ability.example.replace(/\n/g, "\n    ")}` : "";
+    const hook = tier.ability ? `\n\nCode it with:\ndef on_${tier.ability.id}(turret, enemies):\n    ${tier.ability.defaultCode.replace(/\n/g, "\n    ")}` : "";
     node.title = (state === "ready" ? `Unlock for ${tier.stars} star` : tier.name) + hook;
     return node;
   }

@@ -1,4 +1,5 @@
 import { TURRET_TYPES, type TurretType } from "../shared/codes";
+import type { Tiers } from "../data/towers";
 import type { TurretView } from "../worker/protocol";
 
 const S = 2;
@@ -7,7 +8,6 @@ const HEAD_SPRITE_SIZE = 160;
 const ENEMY_SPRITE_SIZE = 100;
 const SHADOW_SIZE = 64;
 
-export const BARREL_LENGTH: Record<TurretType, number> = { gunner: 40, cannon: 46, sniper: 62, cryo: 34 };
 
 const ENEMY_BODY_HALF_LENGTH = [11, 13, 22, 14, 28, 12, 18, 36] as const;
 const ENEMY_HALF_LENGTH_PER_RADIUS = 1.4;
@@ -135,25 +135,111 @@ const BASE_DRAW: Record<TurretType, Draw> = {
   },
 };
 
-const HEAD_DRAW: Record<TurretType, Draw> = {
-  gunner: (ctx) => {
-    box(ctx, 4, -9, 36, 7, "#24201c", "#0e0b09");
-    box(ctx, 4, 2, 36, 7, "#24201c", "#0e0b09");
-    box(ctx, -10, -11, 20, 22, "#a4441c", "#16110d", 2);
+type HeadDraw = (ctx: CanvasRenderingContext2D, a: number, b: number) => void;
+
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, stroke?: string, lw = 1.5): void {
+  ctx.save();
+  ctx.translate(x, y);
+  circle(ctx, r, fill, stroke, lw);
+  ctx.restore();
+}
+
+/** Muzzle tip distance from the turret centre, for muzzle flashes. */
+export function barrelLength(type: TurretType, tiers: Tiers): number {
+  const [a, b] = tiers;
+  switch (type) {
+    case "gunner":
+      return b >= 2 ? 50 : 40;
+    case "cannon":
+      return a >= 2 ? 34 : 46;
+    case "sniper":
+      return a >= 1 ? 68 : 62;
+    case "cryo":
+      return a >= 2 ? 42 : 34;
+  }
+}
+
+/** Heads are drawn pointing right (+x). a/b = tier reached on path A/B; every tier adds a visible part. */
+const HEAD_DRAW: Record<TurretType, HeadDraw> = {
+  // A: Twin feed → Shotgun → Triple barrel. B: Heavy rounds → Long barrels → AP rounds.
+  gunner: (ctx, a, b) => {
+    const count = a >= 3 ? 3 : a >= 1 ? 2 : 1;
+    const w = b >= 1 ? 9 : 7;
+    const len = b >= 2 ? 46 : 36;
+    const gap = w + 4;
+    for (let i = 0; i < count; i++) {
+      const y = (i - (count - 1) / 2) * gap - w / 2;
+      box(ctx, 4, y, len, w, "#24201c", "#0e0b09");
+      if (a >= 2) box(ctx, 4 + len - 6, y - 1.5, 8, w + 3, "#3a3530", "#0e0b09");
+      if (b >= 3) box(ctx, 4 + len - 3, y, 4, w, "#c8642a");
+    }
+    const bodyH = count === 3 ? 30 : 22;
+    box(ctx, -10, -bodyH / 2, 20, bodyH, "#a4441c", "#16110d", 2);
+    if (a >= 2) dot(ctx, -6, bodyH / 2 + 2, 6, "#3a3530", "#0e0b09");
+    if (b >= 1) box(ctx, -6, -4, 8, 8, "#5a4c3f", "#16110d");
   },
-  cannon: (ctx) => {
-    box(ctx, 0, -8, 44, 16, "#2a2420", "#0e0b09", 2);
-    box(ctx, 38, -10, 8, 20, "#1a1612");
+  // A: Wide charge → Mortar → Heavy mortar. B: Scrap shrapnel → Cluster bombs → Auto loader.
+  cannon: (ctx, a, b) => {
+    if (a >= 2) {
+      const r = a >= 3 ? 15 : 12;
+      box(ctx, 0, -r, 26, r * 2, "#2a2420", "#0e0b09", 2);
+      if (a >= 3) for (const x of [6, 16]) box(ctx, x, -r - 1, 3, r * 2 + 2, "#5a4c3f");
+      dot(ctx, 28, 0, r - 2, "#0e0b09", "#3a3530", 2);
+    } else {
+      box(ctx, 0, -8, 44, 16, "#2a2420", "#0e0b09", 2);
+      if (a >= 1) box(ctx, 37, -13, 10, 26, "#1a1612", "#0e0b09");
+      else box(ctx, 38, -10, 8, 20, "#1a1612");
+    }
+    if (b >= 2) for (const y of [-18, 18]) for (const x of [4, 13, 22]) dot(ctx, x, y, 3.5, "#6a5a48", "#16110d", 1);
+    if (b >= 3) {
+      box(ctx, -26, -9, 12, 18, "#3a3530", "#0e0b09", 1.5);
+      box(ctx, -15, -3, 6, 6, "#c9a46a");
+    }
     circle(ctx, 15, "#6a5a48", "#16110d");
+    if (b >= 1) {
+      for (let i = 0; i < 6; i++) {
+        const t = (i / 6) * Math.PI * 2 + 0.5;
+        const c = Math.cos(t);
+        const sn = Math.sin(t);
+        polygon(ctx, [c * 13 - sn * 4, sn * 13 + c * 4, c * 20, sn * 20, c * 13 + sn * 4, sn * 13 - c * 4], "#8a7a68", "#16110d", 1);
+      }
+      circle(ctx, 15, "#6a5a48", "#16110d");
+    }
   },
-  sniper: (ctx) => {
-    box(ctx, 0, -3, 62, 6, "#1a1612", "#0e0b09");
-    box(ctx, 18, -8, 14, 5, "#5a4c3f");
-    box(ctx, -9, -9, 18, 18, "#7a6a56", "#16110d", 2);
+  // A: Hollow points → Greased mount → Rail rifle. B: Scope → Bolt action → Semi-auto.
+  sniper: (ctx, a, b) => {
+    const len = a >= 1 ? 66 : 62;
+    if (a >= 3) {
+      box(ctx, 0, -6, len, 3, "#4f8fa8");
+      box(ctx, 0, 3, len, 3, "#4f8fa8");
+    }
+    box(ctx, 0, -3, len, 6, "#1a1612", "#0e0b09");
+    if (a >= 1) box(ctx, len - 6, -5, 6, 10, "#3a3530", "#0e0b09");
+    if (b >= 1) box(ctx, 14, -10, 22, 7, "#5a4c3f", "#16110d");
+    else box(ctx, 18, -8, 14, 5, "#5a4c3f");
+    if (b >= 2) box(ctx, 4, 4, 4, 9, "#8a7a68", "#16110d");
+    if (b >= 3) box(ctx, 10, 3, 10, 12, "#2a2420", "#0e0b09");
+    const body = a >= 2 ? 22 : 18;
+    box(ctx, -body / 2, -body / 2, body, body, "#7a6a56", "#16110d", 2);
+    if (a >= 2) dot(ctx, 0, 0, 5, "#5a4c3f", "#16110d");
   },
-  cryo: (ctx) => {
-    box(ctx, 12, -5, 22, 10, "#2a2420", "#0e0b09");
-    circle(ctx, 6, "#6f9aa0", "#16110d", 1.5);
+  // A: Thick coolant → Pressure pump → Liquid nitrogen. B: Wide nozzle → Fast pump → Flash freeze.
+  cryo: (ctx, a, b) => {
+    const len = a >= 2 ? 30 : 22;
+    const nozzles = b >= 2 ? [-5, 5] : [0];
+    for (const y of nozzles) {
+      box(ctx, 12, y - 5, len, 10, "#2a2420", "#0e0b09");
+      if (b >= 1) polygon(ctx, [12 + len, y - 5, 12 + len + 6, y - 8, 12 + len + 6, y + 8, 12 + len, y + 5], "#3a3530", "#0e0b09", 1);
+    }
+    const tank = a >= 1 ? 9 : 6;
+    circle(ctx, tank, a >= 3 ? "#c9e3e6" : "#6f9aa0", "#16110d", 1.5);
+    if (b >= 3) {
+      ctx.strokeStyle = "#c9e3e6";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, tank + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   },
 };
 
@@ -247,15 +333,16 @@ interface TurretSprite {
   head: HTMLCanvasElement;
 }
 
-const turretSprites = new Map<TurretType, TurretSprite>();
+const turretSprites = new Map<string, TurretSprite>();
 const enemySprites: HTMLCanvasElement[] = [];
 let shadowSprite: HTMLCanvasElement | null = null;
 
-function turretSprite(type: TurretType): TurretSprite {
-  let s = turretSprites.get(type);
+function turretSprite(type: TurretType, tiers: Tiers = [0, 0]): TurretSprite {
+  const key = `${type}:${tiers[0]}${tiers[1]}`;
+  let s = turretSprites.get(key);
   if (!s) {
-    s = { base: makeSprite(TURRET_SPRITE_SIZE, BASE_DRAW[type]), head: makeSprite(HEAD_SPRITE_SIZE, HEAD_DRAW[type]) };
-    turretSprites.set(type, s);
+    s = { base: makeSprite(TURRET_SPRITE_SIZE, BASE_DRAW[type]), head: makeSprite(HEAD_SPRITE_SIZE, (ctx) => HEAD_DRAW[type](ctx, tiers[0], tiers[1])) };
+    turretSprites.set(key, s);
   }
   return s;
 }
@@ -309,7 +396,7 @@ function drawModuleStack(ctx: CanvasRenderingContext2D, x: number, cy: number, c
 }
 
 export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): void {
-  const sprite = turretSprite(view.type);
+  const sprite = turretSprite(view.type, view.tiers);
   const half = TURRET_SPRITE_SIZE / 2;
   ctx.drawImage(sprite.base, view.x - half, view.y - half, TURRET_SPRITE_SIZE, TURRET_SPRITE_SIZE);
   const [a0, b0] = view.tiers;

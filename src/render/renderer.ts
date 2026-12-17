@@ -10,7 +10,7 @@ import {
   type TurretView,
 } from "../worker/protocol";
 import { renderBackground } from "./background";
-import { BARREL_LENGTH, drawEnemy, drawTurret, setSpriteScale, warmSprites } from "./sprites";
+import { barrelLength, drawEnemy, drawTurret, setSpriteScale, warmSprites } from "./sprites";
 
 export interface RenderUi {
   selectedId: number | null;
@@ -220,7 +220,7 @@ export class Renderer {
     const ctx = this.ctx;
     drawTurret(ctx, t);
     if (t.heat > 70) {
-      const tip = BARREL_LENGTH[t.type];
+      const tip = barrelLength(t.type, t.tiers);
       const a = t.angle * DEG;
       const alpha = Math.min(1, (t.heat - 70) / 30) * 0.7;
       ctx.fillStyle = `rgba(255,70,30,${alpha})`;

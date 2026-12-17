@@ -45,7 +45,7 @@ function toErrors(raw: unknown): ValidationError[] {
 
 export class PyBrain implements Brain {
   private readonly fns: Record<
-    "reset" | "set_path" | "set_tiers" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "decide",
+    "reset" | "set_path" | "set_tiers" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "diff_tokens" | "decide",
     PyFn
   >;
 
@@ -63,6 +63,7 @@ export class PyBrain implements Brain {
         set_budget: get("set_budget"),
         remove: get("remove"),
         validate: get("validate"),
+        diff_tokens: get("diff_tokens"),
         decide: get("decide"),
       };
     } finally {
@@ -137,6 +138,10 @@ export class PyBrain implements Brain {
   validate(source: string): ValidationResult {
     const [errors, lines] = toPlain(this.fns.validate(source)) as [unknown, number];
     return { errors: toErrors(errors), lines };
+  }
+
+  diffTokens(oldSource: string, newSource: string): number {
+    return Number(this.fns.diff_tokens(oldSource, newSource));
   }
 
   decide(requests: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] } {

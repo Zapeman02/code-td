@@ -15,6 +15,8 @@ export interface UpgradeMods {
   /** Bomblets each shell drops on impact. */
   clusterAdd?: number;
   abilityCooldownMul?: number;
+  /** Sees camo enemies without the Radar unlock. */
+  camoSight?: boolean;
 }
 
 export interface AbilityDef {
@@ -23,10 +25,8 @@ export interface AbilityDef {
   cooldown: number;
   /** How the hook works, one comment line each in the stub. */
   guide: readonly string[];
-  /** What happens when the hook is missing or empty. */
-  defaultDoc: string;
-  /** Example body shown in the stub and the workshop. */
-  example: string;
+  /** Python body of the default behaviour (what runs when the hook is missing or empty). */
+  defaultCode: string;
   /** Hook sees every enemy on the map, not only the vision cone. */
   global: boolean;
 }
@@ -52,8 +52,8 @@ export interface UpgradePath {
 export type Tiers = readonly [number, number];
 
 export const MAX_TIER = 3;
-/** Only one path may go past this tier. */
-export const CROSSPATH_CAP = 2;
+/** Both paths may reach this tier; past it a turret specializes in one path. */
+export const CROSSPATH_CAP = 1;
 
 export interface TurretDef {
   type: TurretType;
@@ -132,8 +132,7 @@ const SHOTGUN: AbilityDef = {
     "enemies: what the turret sees, enemies[0] is furthest along the road.",
     "Return fire(e) to blast e and the enemies around it, or None to wait.",
   ],
-  defaultDoc: "blasts enemies[0]",
-  example: "return fire(enemies[-1])",
+  defaultCode: "return fire(enemies[0])",
   global: false,
 };
 
@@ -145,8 +144,7 @@ const MORTAR: AbilityDef = {
     "enemies: every enemy on the map, enemies[0] is furthest along the road.",
     "Return fire_at(x, y) to drop a shell anywhere, or None to wait.",
   ],
-  defaultDoc: "hits enemies[0]",
-  example: "e = enemies[0]\nreturn fire_at(e.x, e.y)",
+  defaultCode: "e = enemies[0]\nreturn fire_at(e.x, e.y)",
   global: true,
 };
 
@@ -154,7 +152,7 @@ export const TURRETS: Record<TurretType, TurretDef> = {
   gunner: {
     type: "gunner",
     name: "Gunner",
-    description: "Fast twin guns. Cheap, reliable, weak against armor.",
+    description: "Fast machine gun. Cheap, reliable, weak against armor.",
     cost: 200,
     damage: 1,
     cooldown: 0.4,
@@ -249,7 +247,7 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Marksman",
         tiers: [
-          tier("scope", "Scope", 200, 1, "+20% range.", { rangeMul: 1.2 }),
+          tier("thermal_scope", "Thermal scope", 250, 1, "+20% range. Sees camo enemies.", { rangeMul: 1.2, camoSight: true }),
           tier("bolt_action", "Bolt action", 450, 1, "Reloads 25% faster.", { cooldownMul: 0.75 }),
           tier("semi_auto", "Semi-auto", 900, 1, "Reloads 30% faster.", { cooldownMul: 0.7 }),
         ],
@@ -303,21 +301,39 @@ export function tierBlock(tiers: Tiers, path: 0 | 1, unlocked: Tiers): string | 
   const next = tiers[path] + 1;
   if (next > MAX_TIER) return "Maxed";
   const other = tiers[1 - path];
-  if (next > CROSSPATH_CAP && other > CROSSPATH_CAP) return `Other path is past tier ${CROSSPATH_CAP}`;
+  if (next > CROSSPATH_CAP && other > CROSSPATH_CAP) return "Specialized in the other path";
   if (next > unlocked[path]) return "Unlock in the workshop";
   return null;
 }
 
 /** Inactive hook stub inserted into a turret type's script when its tier is unlocked. */
+/** PEP 8: comment lines stay within 72 characters. */
+const COMMENT_WIDTH = 72;
+
+/** Word-wraps one paragraph into indented `# ` comment lines. */
+function commentLines(text: string, indent = "    "): string[] {
+  const prefix = `${indent}# `;
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && prefix.length + line.length + 1 + word.length > COMMENT_WIDTH) {
+      lines.push(prefix + line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) lines.push(prefix + line);
+  return lines;
+}
+
 export function hookStub(ability: AbilityDef): string {
-  const comment = (line: string): string => `    # ${line}`;
   return [
     `def on_${ability.id}(turret, enemies):`,
-    comment(`${ability.id.toUpperCase()} HOOK (greyed out until you buy the upgrade on this turret)`),
-    ...ability.guide.map(comment),
-    comment(`Left as pass, it ${ability.defaultDoc}. Example, replace pass with:`),
-    ...ability.example.split("\n").map((l) => comment(`    ${l}`)),
-    "    pass",
+    ...commentLines(`${ability.id.toUpperCase()} HOOK. Greyed out until you buy the upgrade on this turret.`),
+    ...ability.guide.flatMap((g) => commentLines(g)),
+    ...commentLines("Below is the default behaviour. Change it to pick other targets."),
+    ...ability.defaultCode.split("\n").map((l) => `    ${l}`),
     "",
   ].join("\n");
 }

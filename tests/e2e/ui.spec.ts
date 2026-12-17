@@ -39,7 +39,7 @@ test("full UI loop", async ({ page }) => {
   await setCode(page, GOOD_CODE);
   await expect(page.getByTestId("term-status")).toHaveText("READY");
   const costText = (await page.getByTestId("term-cost").textContent()) ?? "";
-  const cost = Number(/COST (\d+)/.exec(costText)?.[1]);
+  const cost = Number(/= (\d+) WATER/.exec(costText)?.[1]);
   expect(cost).toBeGreaterThan(0);
   const before = await water(page);
   await page.getByTestId("term-deploy").click();
@@ -60,9 +60,14 @@ test("full UI loop", async ({ page }) => {
   await page.getByTestId("term-save-ok").click();
   await setCode(page, BAD_CODE);
   await expect(page.getByTestId("term-status")).toContainText("ERROR");
-  await page.getByTestId("btn-archive").click();
+  await page.getByTestId("term-history").click();
   await expect(page.getByTestId("archive")).toContainText("test1");
-  await page.getByTestId("archive-load-0").click();
+  await expect(page.getByTestId("archive")).toContainText("DEPLOY");
+  await page.getByTestId("archive-compare").selectOption({ index: 1 });
+  await expect(page.getByTestId("archive-diff").locator(".diff-add")).toContainText("# saved");
+  await page.screenshot({ path: "test-results/history.png" });
+  await page.getByTestId("archive-row-0").click();
+  await page.getByTestId("archive-checkout").click();
   await expect(page.getByTestId("archive")).toBeHidden();
   await expect(page.locator(".cm-content")).toContainText("# saved");
   await page.getByTestId("term-cancel").click();

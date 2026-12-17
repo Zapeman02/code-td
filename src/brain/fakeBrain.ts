@@ -41,6 +41,20 @@ export class FakeBrain implements Brain {
     };
   }
 
+  /** Rough stand-in: tokens of newSource not found in oldSource (as a multiset). */
+  diffTokens(oldSource: string, newSource: string): number {
+    const tokens = (s: string): string[] => s.split("\n").filter((l) => !l.trim().startsWith("#")).join(" ").match(/\w+|[^\s\w]/g) ?? [];
+    const pool = new Map<string, number>();
+    for (const t of tokens(oldSource)) pool.set(t, (pool.get(t) ?? 0) + 1);
+    let changed = 0;
+    for (const t of tokens(newSource)) {
+      const n = pool.get(t) ?? 0;
+      if (n > 0) pool.set(t, n - 1);
+      else changed++;
+    }
+    return changed;
+  }
+
   decide(reqs: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] } {
     this.calls++;
     return { decisions: reqs.map((r) => ({ turretId: r.turretId, action: r.hook ? this.hookFn(r) : this.decideFn(r), hook: r.hook, ops: 1 })), logs: [] };

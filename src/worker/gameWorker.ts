@@ -278,8 +278,9 @@ function handle(w: World, msg: ToWorker): void {
       postSave(w);
       return;
     case "validate": {
-      const { cost, lines, errors } = w.deployCost(msg.source);
-      post({ type: "validateResult", reqId: msg.reqId, errors, lines, cost });
+      const base = w.getTurret(msg.id)?.code ?? "";
+      const { cost, tokens, lines, errors } = w.deployCost(msg.source, base);
+      post({ type: "validateResult", reqId: msg.reqId, errors, lines, tokens, cost });
       return;
     }
     case "deploy": {

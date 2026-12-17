@@ -1,6 +1,6 @@
 import type { Action, Brain, DecisionEnemy, DecisionRequest, LogLine, ValidationError } from "../brain/brain";
 import { AMMO } from "../data/ammo";
-import { AUTO_START_DELAY, DEPLOY_COST_PER_LINE, MOVE_COST_RATIO, SELL_RATIO, WAVE_BONUS_BASE } from "../data/economy";
+import { AUTO_START_DELAY, DEPLOY_COST_PER_TOKEN, MOVE_COST_RATIO, SELL_RATIO, WAVE_BONUS_BASE } from "../data/economy";
 import { ENEMIES, MAX_LEAK_DAMAGE, SPLIT_CHILD, SPLIT_OFFSETS } from "../data/enemies";
 import { ENDLESS, type LevelDef } from "../data/levels";
 import { MAPS, type MapDef } from "../data/maps";
@@ -252,9 +252,11 @@ export class World {
     return OK;
   }
 
-  deployCost(source: string): { cost: number; lines: number; errors: ValidationError[] } {
+  /** Cost of replacing `base` (the deployed code) with `source`: water per changed token. */
+  deployCost(source: string, base: string): { cost: number; tokens: number; lines: number; errors: ValidationError[] } {
     const v = this.brain.validate(source);
-    return { cost: v.lines * DEPLOY_COST_PER_LINE, lines: v.lines, errors: v.errors };
+    const tokens = v.errors.length > 0 ? 0 : this.brain.diffTokens(base, source);
+    return { cost: tokens * DEPLOY_COST_PER_TOKEN, tokens, lines: v.lines, errors: v.errors };
   }
 
   /** During a running wave the code is queued and installed when the wave ends. */
@@ -271,7 +273,7 @@ export class World {
       t.queuedCode = null;
       return OK;
     }
-    const { errors } = this.deployCost(source);
+    const { errors } = this.deployCost(source, t.code);
     if (errors.length > 0) return fail(errors[0].message);
     t.queuedCode = source;
     return OK;
@@ -280,7 +282,7 @@ export class World {
   private installCode(t: Turret, source: string): CommandResult {
     t.queuedCode = null;
     if (source === t.code) return OK;
-    const { cost, errors } = this.deployCost(source);
+    const { cost, errors } = this.deployCost(source, t.code);
     if (errors.length > 0) return fail(errors[0].message);
     if (this.water < cost) return fail("Not enough water");
     const installErrors = this.brain.install(t.id, source, CPU_LEVELS[t.cpuLevel].budget);
@@ -295,7 +297,7 @@ export class World {
     for (const t of this.turrets) {
       const source = t.queuedCode;
       if (source === null) continue;
-      const cost = this.deployCost(source).cost;
+      const cost = this.deployCost(source, t.code).cost;
       const r = this.installCode(t, source);
       if (r.ok) this.logs.push({ turretId: t.id, level: "info", text: `Queued code deployed (-${cost} water)` });
       else this.logs.push({ turretId: t.id, level: "warn", text: `Queued deploy failed: ${r.error}` });
@@ -462,7 +464,7 @@ export class World {
       }
       return;
     }
-    const radar = this.unlocks.has("radar");
+    const radar = this.unlocks.has("radar") || t.stats.seesCamo;
     const range = t.range;
     const visible = t.visible;
     visible.length = 0;
@@ -877,8 +879,14 @@ export class World {
             this.stallWithError(t, "Invalid target point");
             return;
           }
-          const cx = clamp(x, 0, this.map.width);
-          const cy = clamp(y, 0, this.map.height);
+          let cx = clamp(x, 0, this.map.width);
+          let cy = clamp(y, 0, this.map.height);
+          const reach = t.range;
+          const dist = Math.hypot(cx - t.x, cy - t.y);
+          if (dist > reach) {
+            cx = t.x + ((cx - t.x) / dist) * reach;
+            cy = t.y + ((cy - t.y) / dist) * reach;
+          }
           t.action = { kind: "fire", target: { x: cx, y: cy }, ammo: a.ammo, rate };
           t.lastDecision = `fire (${Math.round(cx)}, ${Math.round(cy)}) ${a.ammo} x${rate}`;
         }

@@ -248,7 +248,8 @@ describe("economy", () => {
     expect(CPU_LEVELS[1].budget).toBe(400);
 
     const code = "def action(turret, enemies):\n    return wait(1)\n";
-    const { cost } = world.deployCost(code);
+    const { cost } = world.deployCost(code, t.code);
+    expect(cost).toBeGreaterThan(0);
     const w1 = world.water;
     expect(world.deploy(id, code).ok).toBe(true);
     expect(world.water).toBe(w1 - cost);

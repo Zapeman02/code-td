@@ -91,5 +91,7 @@ export interface Brain {
   setCpuBudget(turretId: number, cpuBudget: number): void;
   remove(turretId: number): void;
   validate(source: string): ValidationResult;
+  /** Tokens inserted or replaced going from oldSource to newSource (comments, blank lines and deletions are free). */
+  diffTokens(oldSource: string, newSource: string): number;
   decide(requests: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] };
 }

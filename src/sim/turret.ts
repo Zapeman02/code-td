@@ -16,6 +16,7 @@ export interface TurretStats {
   cluster: number;
   ability: AbilityDef | null;
   abilityCooldown: number;
+  seesCamo: boolean;
 }
 
 const BASE_PELLETS = 5;
@@ -33,6 +34,7 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     cluster: 0,
     ability: null,
     abilityCooldown: 0,
+    seesCamo: false,
   };
   let abilityCooldownMul = 1;
   for (const up of ownedTiers(def, tiers)) {
@@ -48,6 +50,7 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     if (m.pelletsAdd !== undefined) s.pellets += m.pelletsAdd;
     if (m.clusterAdd !== undefined) s.cluster += m.clusterAdd;
     if (m.abilityCooldownMul !== undefined) abilityCooldownMul *= m.abilityCooldownMul;
+    if (m.camoSight) s.seesCamo = true;
   }
   if (s.ability) s.abilityCooldown = s.ability.cooldown * abilityCooldownMul;
   return s;

@@ -215,4 +215,12 @@ describe("PyBrain", () => {
       expect(brain.validate(`${DEFAULT_CODE}\n${stub}`).lines).toBe(brain.validate(DEFAULT_CODE).lines);
     });
   });
+
+  it("prices deploys by changed tokens", () => {
+    expect(brain.diffTokens(DEFAULT_CODE, DEFAULT_CODE)).toBe(0);
+    expect(brain.diffTokens(DEFAULT_CODE, DEFAULT_CODE + "# just a comment\n\n")).toBe(0);
+    expect(brain.diffTokens(DEFAULT_CODE, DEFAULT_CODE.replace("width=120", "width=90"))).toBe(1);
+    expect(brain.diffTokens(DEFAULT_CODE, "def action(turret, enemies):\n    return wait(1)\n")).toBeLessThan(5);
+    expect(brain.diffTokens("", DEFAULT_CODE)).toBeGreaterThan(15);
+  });
 });

@@ -64,8 +64,9 @@ export class GameClient {
     this.send({ type: "load", state, setup });
   }
 
-  validate(source: string): Promise<{ errors: ValidationError[]; lines: number; cost: number }> {
-    return this.request((reqId) => ({ type: "validate", reqId, source }));
+  /** Validates source and prices it as a deploy onto turret `id`. */
+  validate(source: string, id: number): Promise<{ errors: ValidationError[]; lines: number; tokens: number; cost: number }> {
+    return this.request((reqId) => ({ type: "validate", reqId, source, id }));
   }
 
   async deploy(id: number, source: string): Promise<{ ok: boolean; error?: string }> {
@@ -142,7 +143,7 @@ export class GameClient {
         this.onCommandResult?.(msg);
         return;
       case "validateResult":
-        this.resolve(msg.reqId, { errors: msg.errors, lines: msg.lines, cost: msg.cost });
+        this.resolve(msg.reqId, { errors: msg.errors, lines: msg.lines, tokens: msg.tokens, cost: msg.cost });
         return;
       case "deployResult":
         this.resolve(msg.reqId, { ok: msg.ok, error: msg.error });

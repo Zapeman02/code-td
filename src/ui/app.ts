@@ -4,7 +4,7 @@ import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, type LevelDef } from
 import { MAPS } from "../data/maps";
 import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
-import { Library } from "../save/library";
+import { History } from "../save/history";
 import { markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
 import { SaveStore, SettingsStore } from "../save/save";
 import type { SaveState } from "../sim/save";
@@ -40,7 +40,7 @@ export class App {
   private path = new Path(this.map.path);
   private readonly client = new GameClient();
   private readonly logs = new LogStore();
-  private readonly library = new Library(window.localStorage);
+  private readonly history = new History(window.localStorage);
   private readonly saves = new SaveStore(window.localStorage);
   private readonly progressStore = new ProgressStore(window.localStorage);
   private progress = this.progressStore.load();
@@ -90,7 +90,7 @@ export class App {
     this.shop = new Shop(sidebar, (type) => this.pickType(type));
     sidebar.append(
       button("WORLD MAP", "btn-world-map", () => this.openWorldMap()),
-      button("SCRIPT ARCHIVE", "btn-archive", () => this.openArchive()),
+      button("SCRIPT HISTORY", "btn-archive", () => this.openArchive()),
       button("MANUAL", "btn-manual", () => this.manual.open()),
     );
     this.sidebarLog = new SidebarLog(sidebar, this.logs);
@@ -145,8 +145,13 @@ export class App {
         this.select(null);
       },
     });
-    this.terminal = new Terminal(layer, this.client, this.library, { toast: (t) => this.overlays.toast(t), close: () => this.terminal.close(), openManual: (id) => this.manual.open(id) });
-    this.archive = new Archive(layer, this.library, this.terminal, {
+    this.terminal = new Terminal(layer, this.client, this.history, {
+      toast: (t) => this.overlays.toast(t),
+      close: () => this.terminal.close(),
+      openManual: (id) => this.manual.open(id),
+      openHistory: () => this.openArchive(),
+    });
+    this.archive = new Archive(layer, this.history, this.terminal, {
       close: () => this.archive.close(),
       loaded: () => {
         this.archive.close();
@@ -297,6 +302,11 @@ export class App {
   private levelCleared(result: LevelResult): void {
     this.progress = recordResult(this.progress, result);
     this.progressStore.write(this.progress);
+    const types = new Set(this.client.snapshot?.turrets.map((t) => t.type));
+    for (const type of types) {
+      const code = this.progress.codeByType[type];
+      if (code) this.history.commit(code, { kind: "clear", type, levelId: result.levelId, stars: result.stars });
+    }
     this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined);
   }
 
@@ -305,6 +315,7 @@ export class App {
     if (!t || source === DEFAULT_CODE) return;
     this.progress = recordCode(this.progress, t.type, source);
     this.progressStore.write(this.progress);
+    this.history.commit(source, { kind: "deploy", type: t.type, levelId: this.level.id });
   }
 
   private applySettings(): void {

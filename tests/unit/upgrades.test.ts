@@ -47,12 +47,13 @@ describe("upgrade paths", () => {
     expect(shotgun.abilityCooldown).toBeCloseTo(3 * 0.6);
   });
 
-  it("lets only one path past tier 2", () => {
+  it("allows tier 1 on both paths, then only one path goes further", () => {
     const open: [number, number] = [3, 3];
-    expect(tierBlock([2, 2], 0, open)).toBeNull();
-    expect(tierBlock([3, 2], 1, open)).toBe("Other path is past tier 2");
+    expect(tierBlock([1, 0], 1, open)).toBeNull();
+    expect(tierBlock([1, 1], 0, open)).toBeNull();
+    expect(tierBlock([2, 1], 1, open)).toBe("Specialized in the other path");
     expect(tierBlock([0, 3], 0, open)).toBeNull();
-    expect(tierBlock([2, 3], 0, open)).toBe("Other path is past tier 2");
+    expect(tierBlock([1, 3], 0, open)).toBe("Specialized in the other path");
     expect(tierBlock([3, 0], 0, open)).toBe("Maxed");
     expect(tierBlock([1, 0], 0, [1, 3])).toBe("Unlock in the workshop");
   });
@@ -159,8 +160,44 @@ describe("workshop", () => {
     const code = p.codeByType.gunner ?? "";
     expect(code.startsWith(DEFAULT_CODE.trimEnd())).toBe(true);
     expect(code).toContain("def on_shotgun(turret, enemies):");
-    expect(code).toContain("    pass");
+    expect(code).toContain("    return fire(enemies[0])");
+    expect(Math.max(...code.split("\n").filter((l) => l.trim().startsWith("#")).map((l) => l.length))).toBeLessThanOrEqual(72);
     const again = unlockTier(p, "cannon", 0);
     expect(again.codeByType.gunner).toBe(code);
+  });
+});
+
+describe("thermal scope", () => {
+  it("lets a sniper see camo without Radar", () => {
+    const brain = new FakeBrain();
+    brain.decideFn = () => ({ kind: "wait", seconds: 5 });
+    const world = new World(brain);
+    world.water = 10000;
+    const p = world.path.pointAt(300);
+    const id = world.placeTurret("sniper", p.x, p.y + 60).turretId ?? world.placeTurret("sniper", p.x, p.y - 60).turretId!;
+    const t = world.getTurret(id)!;
+    t.width = 360;
+    const camo = new Enemy(999, ENEMIES.camo, 300, 1);
+    camo.x = p.x;
+    camo.y = p.y;
+    world.enemies.push(camo);
+    world.startWave();
+    world.step();
+    expect(t.visible).not.toContain(camo);
+    expect(world.upgradeTurret(id, 1).ok).toBe(true);
+    world.step();
+    expect(t.visible).toContain(camo);
+  });
+});
+
+describe("point fire", () => {
+  it("is limited to the turret's range, the mortar is not", () => {
+    const { brain, world, t } = armed("cannon", [2, 0]);
+    brain.decideFn = () => ({ kind: "fire", target: { x: t.x + 900, y: t.y }, ammo: "normal", rate: 1 });
+    brain.hookFn = () => ({ kind: "wait", seconds: 0 });
+    world.step();
+    const a = t.action;
+    expect(a.kind).toBe("fire");
+    if (a.kind === "fire" && !("enemyId" in a.target)) expect(Math.hypot(a.target.x - t.x, a.target.y - t.y)).toBeCloseTo(t.range);
   });
 });

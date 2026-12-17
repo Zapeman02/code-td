@@ -55,7 +55,7 @@ const STEPS: readonly Step[] = [
   { title: "OPEN THE CODE", text: "Click EDIT CODE to open the turret's brain.", target: '[data-testid="btn-edit"]', done: (c) => c.terminalOpen(), needsSelection: true },
   { title: "YOUR CODE", text: "action(turret, enemies) runs every time the turret needs a decision. Return fire(), scan() or wait().", target: '[data-testid="editor"]' },
   { title: "API LIST", text: "Everything you can use. Click an entry to open the manual with examples.", target: ".reference" },
-  { title: "DEPLOY", text: "After a change, DEPLOY installs the code. It costs water per line, so short code is cheaper.", target: '[data-testid="term-deploy"]' },
+  { title: "DEPLOY", text: "After a change, DEPLOY installs the code. It costs 1 water per changed token, so small edits are cheap.", target: '[data-testid="term-deploy"]' },
   { title: "CLOSE", text: "Close the terminal for now. Your code is kept, also in the next level.", target: '[data-testid="term-cancel"]', done: (c) => !c.terminalOpen() },
   { title: "START THE WAVE", text: "Press START WAVE (or Space). The buttons above set game speed.", target: '[data-testid="btn-start"]', done: (c) => c.snapshot()?.phase === "wave" },
   { title: "GOOD LUCK", text: "Watch your turret work. Between waves, improve the code and build more. The manual (M) has everything." },

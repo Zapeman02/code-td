@@ -12,7 +12,7 @@ import { API_ENTRIES, API_GROUP_TITLES, type ApiGroup } from "../data/apiDocs";
 import { TURRETS, ownedTiers } from "../data/towers";
 import { ABILITY_IDS, type AbilityId } from "../shared/codes";
 import { UNLOCKS } from "../data/unlocks";
-import type { Library } from "../save/library";
+import type { History } from "../save/history";
 import type { GameClient } from "../game/client";
 import type { Snapshot, TurretView } from "../worker/protocol";
 import { createCompletions } from "./completions";
@@ -75,6 +75,7 @@ const WAVE_TEXT = "WAVE RUNNING — DEPLOYS ARE QUEUED UNTIL THE WAVE ENDS";
 interface Validation {
   errors: ValidationError[];
   lines: number;
+  tokens: number;
   cost: number;
 }
 
@@ -118,8 +119,8 @@ export class Terminal {
   constructor(
     parent: HTMLElement,
     private readonly client: TerminalClient,
-    private readonly library: Library,
-    private readonly hooks: { toast(text: string): void; close(): void; openManual(entryId?: string): void },
+    private readonly history: History,
+    private readonly hooks: { toast(text: string): void; close(): void; openManual(entryId?: string): void; openHistory(): void },
   ) {
     const modal = el("div", "terminal");
     modal.dataset.testid = "terminal";
@@ -127,7 +128,7 @@ export class Terminal {
     const headRight = el("span", "term-head-right");
     this.archivePick.dataset.testid = "term-archive";
     this.archivePick.addEventListener("change", () => this.loadFromArchive());
-    headRight.append(this.archivePick, this.cpu, button("X", "term-close", () => this.hooks.close(), "term-btn term-x"));
+    headRight.append(button("HISTORY", "term-history", () => this.hooks.openHistory(), "term-btn"), this.archivePick, this.cpu, button("X", "term-close", () => this.hooks.close(), "term-btn term-x"));
     head.append(this.title, headRight);
 
     this.editorHost.dataset.testid = "editor";
@@ -336,7 +337,8 @@ export class Terminal {
   private async runValidation(): Promise<void> {
     const id = ++this.reqId;
     const source = this.source;
-    const result = await this.client.validate(source);
+    if (!this.turret) return;
+    const result = await this.client.validate(source, this.turret.id);
     if (id !== this.reqId || !this.open_) return;
     this.validation = result;
     const doc = this.view.state.doc;
@@ -374,7 +376,7 @@ export class Terminal {
     else if (short > 0) setText(this.status, `NOT ENOUGH WATER · NEED ${short} MORE`);
     else setText(this.status, "READY");
     toggleClass(this.status, "bad", this.deployError !== "" || (v?.errors.length ?? 0) > 0 || short > 0);
-    setText(this.costText, v ? `${v.lines} LINES · COST ${v.cost} WATER · YOU HAVE ${Math.floor(this.water)}` : "— LINES · COST — WATER");
+    setText(this.costText, v ? `${v.lines} LINES · ${v.tokens} CHANGED TOKENS = ${v.cost} WATER · YOU HAVE ${Math.floor(this.water)}` : "— LINES · — WATER");
     toggleClass(this.costText, "short", short > 0);
     if (!v && this.errors.childElementCount > 0 && !this.deployError) this.errors.replaceChildren();
     const label = same ? (this.turret?.queued ? "QUEUED" : "DEPLOYED") : short > 0 ? "NOT ENOUGH WATER" : this.waveRunning ? "QUEUE DEPLOY" : "DEPLOY";
@@ -405,7 +407,7 @@ export class Terminal {
   private toggleSave(): void {
     this.saveRow.classList.toggle("hidden");
     if (this.saveRow.classList.contains("hidden")) return;
-    this.saveNames.replaceChildren(...this.library.list().map((s) => el("option", undefined, s.name)));
+    this.saveNames.replaceChildren(...this.history.named().map((c) => el("option", undefined, c.name)));
     this.saveName.value = this.archiveName;
     this.refreshSaveOk();
     this.saveName.focus();
@@ -413,38 +415,38 @@ export class Terminal {
   }
 
   private nameTaken(name: string): boolean {
-    return this.library.list().some((s) => s.name === name);
+    return this.history.named().some((c) => c.name === name);
   }
 
   private refreshSaveOk(): void {
-    setText(this.saveOk, this.nameTaken(this.saveName.value.trim()) ? "OVERWRITE" : "SAVE");
+    setText(this.saveOk, this.nameTaken(this.saveName.value.trim()) ? "NEW VERSION" : "SAVE");
   }
 
   private renderArchivePick(): void {
-    const items = this.library.list();
+    const items = this.history.named();
     const placeholder = el("option", undefined, items.length ? "LOAD FROM ARCHIVE…" : "ARCHIVE EMPTY");
     placeholder.value = "";
-    this.archivePick.replaceChildren(placeholder, ...items.map((s) => el("option", undefined, s.name)));
+    this.archivePick.replaceChildren(placeholder, ...items.map((c) => el("option", undefined, c.name)));
     this.archivePick.value = "";
   }
 
   private loadFromArchive(): void {
     const name = this.archivePick.value;
     this.archivePick.value = "";
-    const item = this.library.list().find((s) => s.name === name);
-    if (item) this.load(item.source, item.name);
+    const item = this.history.named().find((c) => c.name === name);
+    if (item) this.load(this.history.source(item.hash), name);
   }
 
   private saveToArchive(): void {
     const name = this.saveName.value.trim();
     if (!name) return;
     const overwrite = this.nameTaken(name);
-    this.library.save(name, this.source);
+    this.history.commit(this.source, { kind: "save", name, type: this.turret?.type });
     this.archiveName = name;
     this.renderArchivePick();
     this.saveName.value = "";
     this.saveRow.classList.add("hidden");
-    this.hooks.toast(overwrite ? `OVERWROTE "${name}"` : "SAVED TO ARCHIVE");
+    this.hooks.toast(overwrite ? `NEW VERSION OF "${name}"` : "SAVED TO ARCHIVE");
   }
 
   private renderReference(turret: TurretView): void {

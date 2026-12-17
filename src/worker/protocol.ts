@@ -22,7 +22,7 @@ export type ToWorker =
   | { type: "load"; state: SaveState; setup: LevelSetup }
   | { type: "setSpeed"; speed: Speed }
   | { type: "setAutoStart"; on: boolean }
-  | { type: "validate"; reqId: number; source: string }
+  | { type: "validate"; reqId: number; source: string; id: number }
   | { type: "deploy"; reqId: number; id: number; source: string }
   | { type: "getCode"; reqId: number; id: number };
 
@@ -65,7 +65,7 @@ export type FromWorker =
   | { type: "ready"; watchdog: boolean }
   | { type: "snapshot"; snap: Snapshot; enemies: Float32Array; projectiles: Float32Array; effects: Float32Array }
   | { type: "commandResult"; command: ToWorker["type"]; ok: boolean; error?: string; turretId?: number }
-  | { type: "validateResult"; reqId: number; errors: ValidationError[]; lines: number; cost: number }
+  | { type: "validateResult"; reqId: number; errors: ValidationError[]; lines: number; tokens: number; cost: number }
   | { type: "deployResult"; reqId: number; ok: boolean; error?: string }
   | { type: "code"; reqId: number; source: string }
   | { type: "logs"; lines: LogLine[] }
