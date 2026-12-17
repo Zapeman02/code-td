@@ -53,7 +53,7 @@ export class SettingsPanel {
     plate.append(
       this.muteBtn,
       el("div", "card-label", "SAVE FILE"),
-      el("div", "settings-note", "Browsers can wipe game data, Safari most of all. Export a backup now and then."),
+      el("div", "settings-note", "Browsers can clear game data. Export a backup now and then."),
       saveRow,
       button("CLOSE", "settings-close", () => this.close(), "go"),
     );

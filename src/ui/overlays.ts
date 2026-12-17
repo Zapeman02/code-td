@@ -241,21 +241,18 @@ export class Overlays {
     this.menu.parentElement?.append(box);
   }
 
-  /** One-time heads-up for browsers that drop embedded game storage. */
-  showStorageWarning(onClose: () => void): void {
+  /** One-time heads-up, after the first clear, for browsers that drop embedded game storage. */
+  showStorageWarning(): void {
     const box = el("div", "overlay result storage-warning");
     box.dataset.testid = "storage-warning";
     const plate = el("div", "plate settings-plate");
-    const close = (): void => {
-      box.remove();
-      onClose();
-    };
+    const close = (): void => box.remove();
     const row = el("div", "settings-save");
     row.append(button("EXPORT SAVE", "storage-warning-export", () => this.actions.exportSave()), button("OK", "storage-warning-ok", close, "go"));
     plate.append(
-      el("div", "result-title", "HEADS UP"),
-      el("div", "settings-note", "Safari may delete the progress of games embedded on other sites, like this one on itch.io, when you close it."),
-      el("div", "settings-note", "Export a backup from Settings now and then, or play in Chrome or Firefox."),
+      el("div", "result-title", "BACK UP YOUR PROGRESS"),
+      el("div", "settings-note", "Your browser may clear the progress of games embedded on other sites when it closes."),
+      el("div", "settings-note", "Export a save file now and then. You can do it any time from Settings."),
       row,
     );
     box.append(plate);

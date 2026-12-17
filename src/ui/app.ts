@@ -268,8 +268,7 @@ export class App {
       }
       this.applySettings();
       this.openWorldMap();
-      if (this.progressStore.exists()) this.warnStorage();
-      else this.welcome();
+      if (!this.progressStore.exists()) this.welcome();
     };
     this.client.onSave = (s) => this.saves.write(s);
     this.client.onDeployed = (id, source) => {
@@ -337,10 +336,7 @@ export class App {
   }
 
   private welcome(): void {
-    const begin = (): void => {
-      this.progressStore.write(this.progress);
-      this.warnStorage();
-    };
+    const begin = (): void => this.progressStore.write(this.progress);
     this.overlays.showWelcome({
       tutorial: () => {
         begin();
@@ -348,12 +344,6 @@ export class App {
       },
       skip: begin,
     });
-  }
-
-  private warnStorage(): void {
-    const backup = this.backupStore.load();
-    if (backup.safariWarned || !storageAtRisk(navigator.userAgent, window.self !== window.top)) return;
-    this.overlays.showStorageWarning(() => this.backupStore.write({ ...this.backupStore.load(), safariWarned: true }));
   }
 
   private exportSave(): void {
@@ -504,8 +494,11 @@ export class App {
       if (code) this.history.commit(code, { kind: "clear", type, levelId: result.levelId, stars: result.stars });
     }
     const backup = this.backupStore.load();
-    this.backupStore.write({ ...backup, clears: backup.clears + 1 });
-    this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined, backup.clears + 1 >= BACKUP_EVERY);
+    const clears = backup.clears + 1;
+    const warn = !backup.safariWarned && storageAtRisk(navigator.userAgent, window.self !== window.top);
+    this.backupStore.write({ clears, safariWarned: backup.safariWarned || warn });
+    this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined, !warn && clears >= BACKUP_EVERY);
+    if (warn) this.overlays.showStorageWarning();
   }
 
   private rememberCode(id: number, source: string): void {
