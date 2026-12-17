@@ -6,7 +6,7 @@ import { ENEMIES, REGEN_DELAY } from "../../src/data/enemies";
 import { MAPS } from "../../src/data/maps";
 import { FREEPLAY } from "../../src/data/rounds";
 import { COOLING_LEVELS, CPU_LEVELS, DEFAULT_WIDTH, MAX_HEAT, MAX_RANGE_MUL, TURRETS } from "../../src/data/towers";
-import { UNLOCKS } from "../../src/data/unlocks";
+import { ENDLESS } from "../../src/data/levels";
 import { DEFAULT_CODE } from "../../src/shared/codes";
 import { DT } from "../../src/sim/constants";
 import { damageMultiplier } from "../../src/sim/damage";
@@ -190,9 +190,8 @@ describe("vision", () => {
 
 describe("heat", () => {
   it("adds rate squared and overheats", () => {
-    const { brain, world } = setup();
-    brain.unlocks = new Set(["thermal"]);
-    world.unlocks.add("thermal");
+    const brain = new FakeBrain();
+    const world = new World(brain, ENDLESS, ["thermal"]);
     startEmptyWave(world);
     world.placeTurret("gunner", 150, 200);
     const t = world.turrets[0];
@@ -231,29 +230,22 @@ describe("heat", () => {
 });
 
 describe("economy", () => {
-  it("upgrades, sells, unlocks, deploys", () => {
+  it("upgrades, sells, deploys", () => {
     const { brain, world } = setup();
     world.water = 10000;
     const id = world.placeTurret("gunner", 150, 200).turretId!;
     const t = world.getTurret(id)!;
-    expect(world.upgradeTurret(id).ok).toBe(true);
-    expect(t.level).toBe(1);
+    expect(world.upgradeTurret(id, 1).ok).toBe(true);
+    expect(t.tiers).toEqual([0, 1]);
     expect(world.water).toBe(10000 - 200 - 120);
     expect(t.stats.damage).toBe(2);
-    world.upgradeTurret(id);
-    world.upgradeTurret(id);
-    expect(world.upgradeTurret(id)).toEqual({ ok: false, error: "Max level" });
+    world.upgradeTurret(id, 1);
+    world.upgradeTurret(id, 1);
+    expect(world.upgradeTurret(id, 1)).toEqual({ ok: false, error: "Maxed" });
 
     expect(world.upgradeCpu(id).ok).toBe(true);
     expect(brain.budgets.get(id)).toBe(CPU_LEVELS[1].budget);
     expect(CPU_LEVELS[1].budget).toBe(400);
-
-    const radar = UNLOCKS.find((u) => u.key === "radar")!;
-    const w0 = world.water;
-    expect(world.buyUnlock("radar").ok).toBe(true);
-    expect(world.water).toBe(w0 - radar.cost);
-    expect(brain.unlocks.has("radar")).toBe(true);
-    expect(world.buyUnlock("radar").error).toBe("Already unlocked");
 
     const code = "def action(turret, enemies):\n    return wait(1)\n";
     const { cost } = world.deployCost(code);
@@ -364,8 +356,8 @@ describe("decisions", () => {
   });
 
   it("clamps rate with thermal", () => {
-    const { brain, world } = setup();
-    world.unlocks.add("thermal");
+    const brain = new FakeBrain();
+    const world = new World(brain, ENDLESS, ["thermal"]);
     brain.decideFn = () => ({ kind: "fire", target: { x: 100, y: 100 }, ammo: "normal", rate: 5 });
     world.placeTurret("gunner", 150, 200);
     world.startWave();
@@ -425,5 +417,19 @@ describe("freeplay", () => {
 describe("misc", () => {
   it("cryo ammo freezes", () => {
     expect(AMMO.cryo.freezeDuration).toBe(1);
+  });
+});
+
+describe("move", () => {
+  it("moves a turret to a free spot for a small fee", () => {
+    const { world } = setup();
+    world.water = 1000;
+    const a = world.placeTurret("gunner", 150, 200).turretId!;
+    world.placeTurret("gunner", 300, 200);
+    const before = world.water;
+    expect(world.moveTurret(a, 300, 210)).toEqual({ ok: false, error: "Can't build here" });
+    expect(world.moveTurret(a, 160, 200).ok).toBe(true);
+    expect(world.getTurret(a)).toMatchObject({ x: 160, y: 200 });
+    expect(world.water).toBe(before - Math.round(TURRETS.gunner.cost * 0.1));
   });
 });

@@ -2,14 +2,15 @@ import { indentWithTab } from "@codemirror/commands";
 import { python, pythonLanguage } from "@codemirror/lang-python";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { setDiagnostics, type Diagnostic } from "@codemirror/lint";
-import { EditorState, Prec } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { EditorState, Prec, RangeSetBuilder, type Text } from "@codemirror/state";
+import { Decoration, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup, EditorView } from "codemirror";
 import type { ValidationError } from "../brain/brain";
 import { AMMO } from "../data/ammo";
 import { API_ENTRIES, API_GROUP_TITLES, type ApiGroup } from "../data/apiDocs";
-import { TURRETS } from "../data/towers";
+import { TURRETS, ownedTiers } from "../data/towers";
+import { ABILITY_IDS, type AbilityId } from "../shared/codes";
 import { UNLOCKS } from "../data/unlocks";
 import type { Library } from "../save/library";
 import type { GameClient } from "../game/client";
@@ -25,8 +26,9 @@ const amberTheme = EditorView.theme(
     ".cm-scroller": { fontFamily: "Menlo, Consolas, monospace", fontSize: "13px", lineHeight: "1.6" },
     ".cm-content": { caretColor: "#ffb547", textShadow: "0 0 6px #ff9d2a66" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#ffb547" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": { backgroundColor: "#5a3d15" },
-    ".cm-activeLine": { backgroundColor: "#1c1208" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection": { backgroundColor: "#b8701f !important" },
+    ".cm-selectionMatch": { backgroundColor: "#4a3212" },
+    ".cm-activeLine": { backgroundColor: "#ffb5470f" },
     ".cm-gutters": { backgroundColor: "#0f0a05", color: "#8a6026", border: "none" },
     ".cm-activeLineGutter": { backgroundColor: "#1c1208", color: "#b9843a" },
     "&.cm-focused": { outline: "none" },
@@ -34,9 +36,32 @@ const amberTheme = EditorView.theme(
     ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "#5a3d15", color: "#ffd39a" },
     ".cm-diagnostic-error": { borderLeft: "3px solid #e0643a" },
     ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy #e0643a" },
+    ".cm-inactive-hook": { opacity: "0.4", filter: "grayscale(1)", fontStyle: "italic" },
   },
   { dark: true },
 );
+
+const HOOK_DEF = /^def on_(\w+)\s*\(/;
+
+/** Greys out on_<ability> blocks whose ability the turret doesn't own yet. */
+function inactiveHookLines(doc: Text, inactive: ReadonlySet<string>): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let current: Decoration | null = null;
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i);
+    const def = HOOK_DEF.exec(line.text);
+    if (def) {
+      const id = def[1];
+      current = inactive.has(id)
+        ? Decoration.line({ class: "cm-inactive-hook", attributes: { title: `Inactive: buy ${id.toUpperCase()} on this turret to run it` } })
+        : null;
+    } else if (line.text.trim() !== "" && !/^\s/.test(line.text)) {
+      current = null;
+    }
+    if (current) builder.add(line.from, line.from, current);
+  }
+  return builder.finish();
+}
 
 const amberHighlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword, tags.operatorKeyword, tags.self, tags.bool, tags.null], color: "#ffd39a", fontWeight: "bold" },
@@ -87,6 +112,7 @@ export class Terminal {
   private reqId = 0;
   private timer = 0;
   private open_ = false;
+  private hookKey = "";
   private readonly completions = createCompletions({ turretType: () => this.turret?.type ?? null, unlocks: () => this.unlocks });
 
   constructor(
@@ -223,6 +249,11 @@ export class Terminal {
       if (this.turret?.queued && !view.queued) void this.reloadDeployed(view.id);
       this.turret = view;
       setText(this.cpu, `CPU ${view.cpuBudget}`);
+      const hookKey = view.tiers.join(",");
+      if (hookKey !== this.hookKey) {
+        this.hookKey = hookKey;
+        this.view.dispatch({});
+      }
       const key = snap.unlocks.join(",");
       if (key !== this.unlockKey) {
         this.unlockKey = key;
@@ -240,7 +271,27 @@ export class Terminal {
     this.refresh();
   }
 
+  /** Abilities whose hook the current turret can't run yet. */
+  private inactiveHooks(): Set<AbilityId> {
+    const t = this.turret;
+    const owned = t ? ownedTiers(TURRETS[t.type], t.tiers).flatMap((tier) => (tier.ability ? [tier.ability.id] : [])) : [];
+    return new Set(ABILITY_IDS.filter((id) => !owned.includes(id)));
+  }
+
   private createState(doc: string): EditorState {
+    const hooks = ViewPlugin.fromClass(
+      class {
+        decorations: DecorationSet;
+        constructor(view: EditorView) {
+          this.decorations = inactiveHookLines(view.state.doc, inactive());
+        }
+        update(u: ViewUpdate): void {
+          this.decorations = inactiveHookLines(u.state.doc, inactive());
+        }
+      },
+      { decorations: (v) => v.decorations },
+    );
+    const inactive = (): Set<AbilityId> => this.inactiveHooks();
     return EditorState.create({
       doc,
       extensions: [
@@ -250,6 +301,7 @@ export class Terminal {
         indentUnit.of("    "),
         Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => { void this.deploy(); return true; } }, indentWithTab])),
         amberTheme,
+        hooks,
         syntaxHighlighting(amberHighlight),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) this.onDocChanged();
@@ -315,16 +367,21 @@ export class Terminal {
   private refresh(): void {
     const v = this.validation;
     const same = this.source === this.deployed;
+    const short = v && !same && !this.waveRunning && v.errors.length === 0 ? Math.ceil(v.cost - this.water) : 0;
     if (this.deployError) setText(this.status, this.deployError);
     else if (!v) setText(this.status, "CHECKING");
     else if (v.errors.length > 0) setText(this.status, v.errors.length === 1 ? "1 ERROR" : `${v.errors.length} ERRORS`);
+    else if (short > 0) setText(this.status, `NOT ENOUGH WATER · NEED ${short} MORE`);
     else setText(this.status, "READY");
-    toggleClass(this.status, "bad", this.deployError !== "" || (v?.errors.length ?? 0) > 0);
-    setText(this.costText, v ? `${v.lines} LINES · COST ${v.cost} WATER` : "— LINES · COST — WATER");
+    toggleClass(this.status, "bad", this.deployError !== "" || (v?.errors.length ?? 0) > 0 || short > 0);
+    setText(this.costText, v ? `${v.lines} LINES · COST ${v.cost} WATER · YOU HAVE ${Math.floor(this.water)}` : "— LINES · COST — WATER");
+    toggleClass(this.costText, "short", short > 0);
     if (!v && this.errors.childElementCount > 0 && !this.deployError) this.errors.replaceChildren();
-    setText(this.deployBtn, same ? (this.turret?.queued ? "QUEUED" : "DEPLOYED") : this.waveRunning ? "QUEUE DEPLOY" : "DEPLOY");
+    const label = same ? (this.turret?.queued ? "QUEUED" : "DEPLOYED") : short > 0 ? "NOT ENOUGH WATER" : this.waveRunning ? "QUEUE DEPLOY" : "DEPLOY";
+    setText(this.deployBtn, label);
+    this.deployBtn.title = short > 0 ? `This deploy costs ${v?.cost} water. Shorter code is cheaper; kills and waves give more water.` : "";
     setDisabled(this.revertBtn, same);
-    const blocked = !v || v.errors.length > 0 || same || (!this.waveRunning && v.cost > this.water);
+    const blocked = !v || v.errors.length > 0 || same || short > 0;
     setDisabled(this.deployBtn, blocked);
   }
 
@@ -411,7 +468,7 @@ export class Terminal {
 
     const locked = UNLOCKS.filter((u) => !owned.has(u.key)).length;
     const foot = el("div", "ref-foot");
-    if (locked > 0) foot.append(el("div", "ref-note", `+${locked} locked in API Black Market`));
+    if (locked > 0) foot.append(el("div", "ref-note", `+${locked} locked · unlock in later levels`));
     foot.append(button("MORE INFO", "btn-more-info", () => this.hooks.openManual(), "term-btn"));
     this.reference.replaceChildren(el("div", "ref-head", "API"), list, foot);
   }

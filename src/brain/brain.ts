@@ -1,4 +1,4 @@
-import type { Ammo, ScanMode, TurretType, UnlockKey } from "../shared/codes";
+import type { AbilityId, Ammo, ScanMode, TurretType, UnlockKey } from "../shared/codes";
 
 export interface Point {
   x: number;
@@ -33,8 +33,11 @@ export interface DecisionRequest {
   heat: number;
   /** Heat removed per second (COOLING upgrades). */
   cooling: number;
-  level: number;
-  /** Visible enemies sorted by pathDist descending (first = closest to exit). */
+  /** Upgrade tier reached on each path. */
+  tiers: readonly [number, number];
+  /** Set: call on_<hook>(turret, enemies) instead of action(). */
+  hook: AbilityId | null;
+  /** Visible enemies sorted by pathDist descending (first = closest to exit). Global abilities see the whole map. */
   enemies: DecisionEnemy[];
 }
 
@@ -42,11 +45,15 @@ export type Action =
   | { kind: "fire"; target: { enemyId: number } | Point; ammo: Ammo; rate: number }
   | { kind: "wait"; seconds: number }
   | { kind: "scan"; mode: ScanMode; width: number; angle: number; left: number; right: number }
-  | { kind: "error"; stall: number };
+  | { kind: "error"; stall: number }
+  /** Hooks only: the hook is missing or empty, run the ability's default. */
+  | { kind: "default" };
 
 export interface Decision {
   turretId: number;
   action: Action;
+  /** The hook this decision answers, null for action(). */
+  hook: AbilityId | null;
   /** CPU ops used by this call. */
   ops: number;
 }

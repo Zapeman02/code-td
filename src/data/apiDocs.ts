@@ -60,6 +60,28 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     ],
   },
   {
+    id: "hooks",
+    group: "entry",
+    label: "on_<ability>(turret, enemies)",
+    signature: "def on_shotgun(turret, enemies):\ndef on_mortar(turret, enemies):",
+    summary: "Ability hooks: called when an upgrade ability is loaded.",
+    description:
+      "Some upgrade tiers (Gunner Shotgun, Cannon Mortar) add an ability with its own reload. When it is loaded and there is something to hit, the hook is called instead of action(). Unlocking the tier in the workshop adds an empty stub to your script; it is greyed out until you buy the tier on the turret. An empty hook (only pass or comments) uses the default behaviour.",
+    params: [
+      { name: "turret", type: "Turret", description: "Same as in action()." },
+      { name: "enemies", type: "list[Enemy]", description: "Shotgun: enemies in the vision cone. Mortar: every enemy on the map. enemies[0] is furthest along the road." },
+    ],
+    returns: "fire(...) | fire_at(...) | None",
+    examples: [
+      `def on_shotgun(turret, enemies):
+    return fire(enemies[0])`,
+      `def on_mortar(turret, enemies):
+    e = enemies[0]
+    return fire_at(e.x, e.y)`,
+    ],
+    notes: ["Return None to hold the ability; the hook is asked again 0.5 s later.", "Shotgun: pellets go to the target and the enemies within 70 px of it."],
+  },
+  {
     id: "fire",
     group: "actions",
     label: "fire(target, ammo, rate)",
@@ -83,6 +105,20 @@ export const API_ENTRIES: readonly ApiEntry[] = [
       "Heat cools 10 per second (more with COOLING upgrades), twice as fast during wait(). At 100 heat the turret overheats: it stops for 3 s and only cools at the normal rate.",
       "Targeting an enemy that is not in enemies is rejected (turret stalls 1 s).",
     ],
+  },
+  {
+    id: "fire_at",
+    group: "actions",
+    label: "fire_at(x, y, ammo, rate)",
+    signature: "fire_at(x, y, ammo=Ammo.normal, rate=1.0)",
+    summary: "Shoot at a map point. Same as fire((x, y)).",
+    description: "Handy in on_mortar, where the shell can land anywhere on the map.",
+    params: [
+      { name: "x", type: "float", description: "Map x in px." },
+      { name: "y", type: "float", description: "Map y in px." },
+    ],
+    returns: "Action",
+    examples: ["return fire_at(500, 360)", "return fire_at(*predict(enemies[0], 1.0))"],
   },
   {
     id: "wait",
@@ -155,7 +191,16 @@ export const API_ENTRIES: readonly ApiEntry[] = [
   { id: "turret.x", group: "turret", label: ".x .y", signature: "turret.x, turret.y", summary: "Position on the map in px.", description: "The map is 1000 × 720 px. (0, 0) is the top-left corner.", examples: ["dx = enemies[0].x - turret.x"] },
   { id: "turret.angle", group: "turret", label: ".angle", signature: "turret.angle", summary: "Direction the turret faces, in degrees.", description: "0 = right, 90 = down, 180 = left, 270 = up. Always 0 – 360.", examples: ["print(turret.angle)"] },
   { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper" or "cryo".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo=Ammo.explosive)'] },
-  { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade level 0 – 3.", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
+  { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade tiers bought, both paths together (0 – 5).", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
+  {
+    id: "turret.has",
+    group: "turret",
+    label: ".has",
+    signature: 'turret.has("shotgun")',
+    summary: "True if this turret has bought that upgrade tier.",
+    description: "Names are the tier names in snake_case, like \"heavy_rounds\", \"shotgun\" or \"mortar\". Lets one script work on turrets with different upgrades.",
+    examples: ['if turret.has("long_barrels"):\n    return scan(Scan.hold, angle=90, width=60)'],
+  },
   { id: "turret.heat", group: "turret", label: ".heat", signature: "turret.heat", summary: "Current heat 0 – 100.", description: "Each shot adds heat (more with a higher rate). Cools 10 per second (more with COOLING upgrades), ×2 during wait(). At 100 the turret overheats and stops for 3 s.", examples: ["if turret.heat > 80:\n    return fire(enemies[0], rate=0.5)"], unlock: "thermal" },
   { id: "turret.cooling", group: "turret", label: ".cooling", signature: "turret.cooling", summary: "Heat removed per second: 10 / 15 / 22 / 30.", description: "Goes up with COOLING upgrades. Doubles during wait(). Higher cooling lets you fire at a higher rate without overheating.", examples: ["if turret.cooling >= 22 and turret.heat < 60:\n    return fire(enemies[0], rate=3)"], unlock: "thermal" },
   {

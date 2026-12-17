@@ -12,12 +12,13 @@ import type {
   ValidationError,
   ValidationResult,
 } from "./brain";
-import { AMMO_TYPES, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
+import { TURRETS } from "../data/towers";
+import { ABILITY_IDS, AMMO_TYPES, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
 import type { UnlockKey } from "../shared/codes";
 
-const HEADER = 9;
+const HEADER = 11;
 const ENEMY_FIELDS = 10;
-const RESULT_FIELDS = 8;
+const RESULT_FIELDS = 9;
 const LOG_LEVELS: readonly LogLevel[] = ["info", "warn", "error"];
 const FALLBACK_STALL = 1;
 
@@ -44,7 +45,7 @@ function toErrors(raw: unknown): ValidationError[] {
 
 export class PyBrain implements Brain {
   private readonly fns: Record<
-    "reset" | "set_path" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "decide",
+    "reset" | "set_path" | "set_tiers" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "decide",
     PyFn
   >;
 
@@ -56,6 +57,7 @@ export class PyBrain implements Brain {
       this.fns = {
         reset: get("reset"),
         set_path: get("set_path"),
+        set_tiers: get("set_tiers"),
         set_unlocks: get("set_unlocks"),
         install: get("install"),
         set_budget: get("set_budget"),
@@ -67,6 +69,17 @@ export class PyBrain implements Brain {
       ns.destroy();
     }
     this.fns.reset();
+    this.setTiers();
+  }
+
+  private setTiers(): void {
+    const table = Object.fromEntries(TURRET_TYPES.map((type) => [type, TURRETS[type].paths.map((p) => p.tiers.map((t) => t.id))]));
+    const proxy = this.py.toPy(table);
+    try {
+      this.fns.set_tiers(proxy);
+    } finally {
+      proxy.destroy();
+    }
   }
 
   private interrupt: Int32Array | null = null;
@@ -138,6 +151,7 @@ export class PyBrain implements Brain {
         decisions: requests.map((r) => ({
           turretId: r.turretId,
           action: { kind: "error", stall: FALLBACK_STALL },
+          hook: r.hook,
           ops: 0,
         })),
         logs: requests.map((r) => ({ turretId: r.turretId, level: "error", text: "Execution timeout" })),
@@ -160,8 +174,10 @@ function encode(requests: readonly DecisionRequest[]): Float64Array {
     buf[i++] = r.angle;
     buf[i++] = r.heat;
     buf[i++] = r.cooling;
-    buf[i++] = r.level;
+    buf[i++] = r.tiers[0];
+    buf[i++] = r.tiers[1];
     buf[i++] = TURRET_TYPES.indexOf(r.type);
+    buf[i++] = r.hook ? ABILITY_IDS.indexOf(r.hook) + 1 : 0;
     buf[i++] = r.enemies.length;
     for (const e of r.enemies) {
       buf[i++] = e.id;
@@ -190,6 +206,8 @@ function decodeAction(r: number[], o: number): Action {
       return { kind: "wait", seconds: p1 };
     case 4:
       return { kind: "scan", mode: SCAN_MODES[p1] ?? "spin", width: p2, angle: p3, left: p4, right: p5 };
+    case 5:
+      return { kind: "default" };
     default:
       return { kind: "error", stall: p1 };
   }
@@ -198,7 +216,8 @@ function decodeAction(r: number[], o: number): Action {
 function decode(results: number[], rawLogs: RawLog[]): { decisions: Decision[]; logs: LogLine[] } {
   const decisions: Decision[] = [];
   for (let o = 0; o + RESULT_FIELDS <= results.length; o += RESULT_FIELDS) {
-    decisions.push({ turretId: results[o], action: decodeAction(results, o), ops: results[o + 7] });
+    const hook = results[o + 8];
+    decisions.push({ turretId: results[o], action: decodeAction(results, o), hook: hook > 0 ? ABILITY_IDS[hook - 1] ?? null : null, ops: results[o + 7] });
   }
   const logs = rawLogs.map(([turretId, level, text]) => ({
     turretId,

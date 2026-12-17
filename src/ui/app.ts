@@ -1,40 +1,49 @@
 import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
+import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
 import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
 import { Library } from "../save/library";
+import { markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
 import { SaveStore, SettingsStore } from "../save/save";
 import type { SaveState } from "../sim/save";
-import type { TurretType } from "../shared/codes";
+import type { LevelResult } from "../sim/world";
+import { DEFAULT_CODE, type TurretType } from "../shared/codes";
 import { distSq } from "../sim/geometry";
 import { Path } from "../sim/path";
-import type { Snapshot, Speed, TurretView } from "../worker/protocol";
+import type { LevelSetup, Snapshot, Speed, TurretView } from "../worker/protocol";
 import { ApiManual } from "./apiManual";
-import { ApiMarket } from "./apiMarket";
 import { Archive } from "./archive";
 import { Controls } from "./controls";
 import { DebugOverlay } from "./debugOverlay";
 import { button, el } from "./dom";
 import { Hud } from "./hud";
+import { IntroCard, type Intro } from "./introCard";
 import { LogStore } from "./logStore";
 import { Overlays } from "./overlays";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
 import { TurretPanel } from "./turretPanel";
+import { Tutorial } from "./tutorial";
+import { Workshop } from "./workshop";
+import { WorldMap } from "./worldMap";
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
 const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo" };
 
 export class App {
-  private readonly map = MAPS[0];
-  private readonly path = new Path(this.map.path);
+  private level: LevelDef = LEVELS[0];
+  private map = MAPS[0];
+  private path = new Path(this.map.path);
   private readonly client = new GameClient();
   private readonly logs = new LogStore();
   private readonly library = new Library(window.localStorage);
   private readonly saves = new SaveStore(window.localStorage);
+  private readonly progressStore = new ProgressStore(window.localStorage);
+  private progress = this.progressStore.load();
   private readonly settingsStore = new SettingsStore(window.localStorage);
   private settings = this.settingsStore.load();
   private pendingSave: SaveState | null = null;
@@ -49,11 +58,16 @@ export class App {
   private readonly controls: Controls;
   private readonly panel: TurretPanel;
   private readonly terminal: Terminal;
-  private readonly market: ApiMarket;
+  private readonly worldMap: WorldMap;
+  private readonly workshop: Workshop;
+  private readonly intro: IntroCard;
+  private readonly tutorial: Tutorial;
   private readonly manual: ApiManual;
   private readonly archive: Archive;
   private readonly debug: DebugOverlay;
   private placeType: TurretType | null = null;
+  /** Turret being moved: the next map click picks its new spot. */
+  private moveId: number | null = null;
   private mouse: { x: number; y: number } | null = null;
   private resultShown = false;
   private pauseKey = "";
@@ -71,10 +85,11 @@ export class App {
     this.wrapper.append(stage);
     host.append(this.wrapper);
 
+    sidebar.append(button("☰", "btn-menu", () => this.openMenu(), "btn small menu-btn"));
     this.hud = new Hud(sidebar);
     this.shop = new Shop(sidebar, (type) => this.pickType(type));
     sidebar.append(
-      button("API BLACK MARKET", "btn-market", () => this.openMarket()),
+      button("WORLD MAP", "btn-world-map", () => this.openWorldMap()),
       button("SCRIPT ARCHIVE", "btn-archive", () => this.openArchive()),
       button("MANUAL", "btn-manual", () => this.manual.open()),
     );
@@ -86,17 +101,44 @@ export class App {
     });
 
     this.overlays = new Overlays(stage, {
-      newGame: () => this.newGame(),
-      continueGame: () => {
-        if (this.pendingSave) this.client.load(this.pendingSave);
-        this.applySettings();
+      play: () => this.openWorldMap(),
+      continueGame: () => this.continueGame(),
+      retry: () => this.startLevel(this.level),
+      nextLevel: () => {
+        const next = nextLevel(this.level.id);
+        if (next) this.startLevel(next);
+      },
+      worldMap: () => this.openWorldMap(),
+      tutorial: () => this.startTutorial(),
+    });
+    this.worldMap = new WorldMap(stage, {
+      play: (level) => this.startLevel(level),
+      endless: () => this.startLevel(ENDLESS),
+      tutorial: () => this.startTutorial(),
+      workshop: () => {
+        this.worldMap.close();
+        this.workshop.open(this.progress);
+      },
+      menu: () => {
+        this.worldMap.close();
+        this.showMenu();
       },
     });
+    this.workshop = new Workshop(stage, {
+      unlock: (type, path) => {
+        this.progress = unlockTier(this.progress, type, path);
+        this.progressStore.write(this.progress);
+        this.workshop.render(this.progress);
+      },
+      back: () => this.openWorldMap(),
+    });
+    this.intro = new IntroCard(stage);
     this.panel = new TurretPanel(layer, {
       close: () => this.select(null),
-      upgrade: (id) => this.client.send({ type: "upgrade", id }),
+      upgrade: (id, path) => this.client.send({ type: "upgrade", id, path }),
       upgradeCpu: (id) => this.client.send({ type: "upgradeCpu", id }),
       upgradeCooling: (id) => this.client.send({ type: "upgradeCooling", id }),
+      move: (id) => this.startMove(id),
       edit: (id) => this.editTurret(id),
       sell: (id) => {
         this.client.send({ type: "sell", id });
@@ -104,7 +146,6 @@ export class App {
       },
     });
     this.terminal = new Terminal(layer, this.client, this.library, { toast: (t) => this.overlays.toast(t), close: () => this.terminal.close(), openManual: (id) => this.manual.open(id) });
-    this.market = new ApiMarket(layer, { buy: (key) => this.client.send({ type: "buyUnlock", key }), close: () => this.market.close() });
     this.archive = new Archive(layer, this.library, this.terminal, {
       close: () => this.archive.close(),
       loaded: () => {
@@ -115,15 +156,18 @@ export class App {
 
     this.manual = new ApiManual(stage, {
       close: () => this.manual.close(),
-      openMarket: () => {
-        this.manual.close();
-        this.openMarket();
-      },
       canInsert: () => this.terminal.canInsert(),
       insert: (code) => this.terminal.insert(code),
     });
 
     this.debug = new DebugOverlay(layer);
+    this.tutorial = new Tutorial(stage, {
+      snapshot: () => this.client.snapshot,
+      placeType: () => this.placeType,
+      selectedId: () => this.ui.selectedId,
+      terminalOpen: () => this.terminal.isOpen(),
+      busy: () => this.intro.isOpen() || this.resultShown || this.worldMap.isOpen() || this.workshop.isOpen() || this.overlays.isMenuOpen() || this.manual.isOpen(),
+    });
     this.bindClient();
     this.bindInput();
     window.addEventListener("resize", () => this.layout());
@@ -145,10 +189,10 @@ export class App {
         return;
       }
       this.applySettings();
-      this.pendingSave = this.saves.load();
-      this.overlays.showMenu(this.pendingSave ? this.pendingSave.wave : null);
+      this.showMenu();
     };
     this.client.onSave = (s) => this.saves.write(s);
+    this.client.onDeployed = (id, source) => this.rememberCode(id, source);
     this.client.onFatal = (message) => this.overlays.showFatal(message);
     this.client.onEffects = (effects) => this.renderer.addEffects(effects);
     this.client.onLogs = (lines) => this.logs.push(lines);
@@ -160,7 +204,7 @@ export class App {
         if (e.type === "waveStart") this.overlays.toast(`WAVE ${e.wave} INCOMING`);
         else if (e.type === "waveEnd") this.overlays.toast(`WAVE ${e.wave} CLEARED`);
         else if (e.type === "gameOver") this.showResult(() => this.overlays.showGameOver(e.wave));
-        else if (e.type === "win") this.showResult(() => this.overlays.showWin());
+        else if (e.type === "win") this.showResult(() => this.levelCleared(e.result));
       }
     };
     this.client.onSnapshot = () => {
@@ -172,16 +216,95 @@ export class App {
     };
   }
 
-  private newGame(): void {
-    this.resultShown = false;
+  private showMenu(): void {
+    this.pendingSave = this.saves.load();
+    const level = this.pendingSave ? levelById(this.pendingSave.levelId) : undefined;
+    this.overlays.showMenu(this.pendingSave && level ? { levelName: level.name, wave: this.pendingSave.wave } : null);
+  }
+
+  private openMenu(): void {
+    this.closeAll();
+    this.showMenu();
+  }
+
+  private openWorldMap(): void {
+    this.closeAll();
+    this.workshop.close();
+    this.worldMap.open(this.progress, this.level);
+  }
+
+  private startTutorial(): void {
+    this.startLevel(LEVELS[0]);
+    this.tutorial.start();
+  }
+
+  private closeAll(): void {
+    this.tutorial.stop();
     this.terminal.close();
-    this.market.close();
     this.archive.close();
     this.manual.close();
+    this.intro.close();
+    this.overlays.hideResults();
     this.select(null);
     this.cancelPlacement();
-    this.client.newGame();
+  }
+
+  private setup(level: LevelDef): LevelSetup {
+    return { unlocks: unlocksFor(this.progress, level), starterCode: this.progress.codeByType, tierUnlocks: tierUnlocks(this.progress) };
+  }
+
+  private enterLevel(level: LevelDef): void {
+    this.level = level;
+    this.map = MAPS[level.mapIndex];
+    this.path = new Path(this.map.path);
+    this.renderer.setMap(this.map);
+    this.resultShown = false;
+    this.closeAll();
+    this.worldMap.close();
+    this.workshop.close();
     this.applySettings();
+  }
+
+  private startLevel(level: LevelDef): void {
+    this.enterLevel(level);
+    this.client.startLevel(level.id, this.setup(level));
+    this.showIntros(level);
+  }
+
+  private continueGame(): void {
+    const save = this.pendingSave;
+    const level = save ? levelById(save.levelId) : undefined;
+    if (!save || !level) {
+      this.openWorldMap();
+      return;
+    }
+    this.enterLevel(level);
+    this.client.load(save, this.setup(level));
+  }
+
+  private showIntros(level: LevelDef): void {
+    const items: Intro[] = [
+      ...newEnemies(level).filter((t) => t !== "basic").map((type): Intro => ({ kind: "enemy", type })),
+      ...level.introduces.map((key): Intro => ({ kind: "unlock", key })),
+    ].filter((i) => !this.progress.seen.includes(i.kind === "enemy" ? i.type : i.key));
+    if (items.length === 0) return;
+    this.intro.show(items, () => {
+      this.progress = markSeen(this.progress, items.map((i) => (i.kind === "enemy" ? i.type : i.key)));
+      this.progressStore.write(this.progress);
+    });
+  }
+
+  private levelCleared(result: LevelResult): void {
+    this.progress = recordResult(this.progress, result);
+    this.progressStore.write(this.progress);
+    this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined);
+  }
+
+  private rememberCode(id: number, source: string): void {
+    const t = this.client.snapshot?.turrets.find((x) => x.id === id);
+    if (!t || source === DEFAULT_CODE) return;
+    this.progress = recordCode(this.progress, t.type, source);
+    this.progressStore.write(this.progress);
   }
 
   private applySettings(): void {
@@ -211,7 +334,6 @@ export class App {
     this.sidebarLog.update(selected);
     this.controls.update(snap);
     this.panel.update(selected, snap);
-    this.market.update(snap);
     this.terminal.update(snap);
     this.manual.setUnlocks(new Set(snap.unlocks));
     if (this.archive.isOpen()) this.archive.refreshButtons();
@@ -246,7 +368,8 @@ export class App {
     });
     this.canvas.addEventListener("click", (ev) => {
       const p = this.toMap(ev);
-      if (this.placeType) this.tryPlace(this.placeType, p.x, p.y, ev.shiftKey);
+      if (this.moveId !== null) this.tryMove(this.moveId, p.x, p.y);
+      else if (this.placeType) this.tryPlace(this.placeType, p.x, p.y, ev.shiftKey);
       else this.selectAt(p.x, p.y);
     });
     window.addEventListener("keydown", (ev) => this.onKey(ev));
@@ -257,9 +380,8 @@ export class App {
     if (ev.key === "Escape") {
       if (this.manual.isOpen()) this.manual.close();
       else if (this.archive.isOpen()) this.archive.close();
-      else if (this.market.isOpen()) this.market.close();
       else if (this.terminal.isOpen()) this.terminal.close();
-      else if (this.placeType) this.cancelPlacement();
+      else if (this.placeType || this.moveId !== null) this.cancelPlacement();
       else this.select(null);
       return;
     }
@@ -286,7 +408,15 @@ export class App {
   }
 
   private modalOpen(): boolean {
-    return this.overlays.isMenuOpen() || this.terminal.isOpen() || this.market.isOpen() || this.archive.isOpen() || this.manual.isOpen();
+    return (
+      this.overlays.isMenuOpen() ||
+      this.worldMap.isOpen() ||
+      this.workshop.isOpen() ||
+      this.intro.isOpen() ||
+      this.terminal.isOpen() ||
+      this.archive.isOpen() ||
+      this.manual.isOpen()
+    );
   }
 
   private toMap(ev: MouseEvent): { x: number; y: number } {
@@ -304,12 +434,32 @@ export class App {
       this.overlays.toast("NOT ENOUGH WATER");
       return;
     }
+    this.moveId = null;
     this.placeType = type;
     this.shop.update(water, type);
   }
 
+  private startMove(id: number): void {
+    this.placeType = null;
+    this.moveId = id;
+    this.shop.update(this.client.snapshot?.water ?? 0, null);
+    this.overlays.toast("CLICK A NEW SPOT · RIGHT-CLICK TO CANCEL");
+  }
+
+  private tryMove(id: number, x: number, y: number): void {
+    const snap = this.client.snapshot;
+    if (!snap) return;
+    if (!canPlaceClient(this.map, this.path, snap.turrets.filter((t) => t.id !== id), x, y)) {
+      this.overlays.toast("CAN'T BUILD HERE");
+      return;
+    }
+    this.client.send({ type: "move", id, x, y });
+    this.cancelPlacement();
+  }
+
   private cancelPlacement(): void {
     this.placeType = null;
+    this.moveId = null;
     this.ui.placement = null;
     this.shop.update(this.client.snapshot?.water ?? 0, null);
   }
@@ -354,25 +504,17 @@ export class App {
   }
 
   private startWave(): void {
-    if (this.overlays.isMenuOpen()) return;
+    if (this.overlays.isMenuOpen() || this.worldMap.isOpen() || this.workshop.isOpen() || this.intro.isOpen()) return;
     this.client.send({ type: this.client.snapshot?.errorPause ? "resume" : "startWave" });
   }
 
   private editTurret(id: number): void {
     const t = this.client.snapshot?.turrets.find((x) => x.id === id);
     if (!t) return;
-    this.market.close();
     void this.terminal.open(t);
   }
 
-  private openMarket(): void {
-    this.terminal.close();
-    this.archive.close();
-    this.market.open();
-  }
-
   private openArchive(): void {
-    this.market.close();
     this.archive.open();
   }
 
@@ -388,12 +530,16 @@ export class App {
   private loop = (): void => {
     const mouse = this.mouse;
     const snap = this.client.snapshot;
-    if (this.placeType && mouse && snap) {
-      this.ui.placement = { type: this.placeType, x: mouse.x, y: mouse.y, valid: canPlaceClient(this.map, this.path, snap.turrets, mouse.x, mouse.y) };
+    const moving = this.moveId !== null ? snap?.turrets.find((t) => t.id === this.moveId) : undefined;
+    const type = moving?.type ?? this.placeType;
+    if (type && mouse && snap) {
+      const others = moving ? snap.turrets.filter((t) => t !== moving) : snap.turrets;
+      this.ui.placement = { type, x: mouse.x, y: mouse.y, valid: canPlaceClient(this.map, this.path, others, mouse.x, mouse.y) };
     } else {
       this.ui.placement = null;
     }
     this.renderer.render(this.client, this.ui, performance.now() / 1000);
+    this.tutorial.update();
     this.debug.onFrame(performance.now());
     requestAnimationFrame(this.loop);
   };

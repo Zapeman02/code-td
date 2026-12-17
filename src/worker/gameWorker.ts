@@ -2,6 +2,7 @@ import type { PyodideAPI } from "pyodide";
 import { PyBrain } from "../brain/pyBrain";
 import { SELL_RATIO } from "../data/economy";
 import { CPU_LEVELS } from "../data/towers";
+import { ENDLESS, levelById } from "../data/levels";
 import { ENEMY_TYPES, TURRET_TYPES, UNLOCK_KEYS, type TurretType } from "../shared/codes";
 import { DT } from "../sim/constants";
 import { angleTo } from "../sim/geometry";
@@ -17,6 +18,7 @@ import {
   PROJECTILE_KINDS,
   PROJECTILE_STRIDE,
   type FromWorker,
+  type LevelSetup,
   type Snapshot,
   type Speed,
   type ToWorker,
@@ -52,7 +54,7 @@ function turretState(t: Turret): TurretState {
   }
 }
 
-function turretView(t: Turret): TurretView {
+function turretView(t: Turret, waveElapsed: number): TurretView {
   return {
     id: t.id,
     type: t.def.type,
@@ -62,7 +64,7 @@ function turretView(t: Turret): TurretView {
     width: t.width,
     range: t.range,
     heat: t.heat,
-    level: t.level,
+    tiers: t.tiers,
     cpuLevel: t.cpuLevel,
     cpuBudget: CPU_LEVELS[t.cpuLevel].budget,
     coolLevel: t.coolLevel,
@@ -72,6 +74,8 @@ function turretView(t: Turret): TurretView {
     totalSpent: t.totalSpent,
     sellValue: Math.floor(t.totalSpent * SELL_RATIO),
     queued: t.queuedCode !== null,
+    dps: waveElapsed > 0 ? t.damageDealt / waveElapsed : 0,
+    abilityReady: t.stats.ability !== null && t.abilityLeft <= 0,
   };
 }
 
@@ -114,6 +118,9 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
   w.effects = [];
 
   const snap: Snapshot = {
+    levelId: w.level.id,
+    totalWaves: w.level.waves.length,
+    endless: w.level.endless,
     water: w.water,
     hull: w.hull,
     wave: w.wave,
@@ -123,7 +130,8 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
     won: w.won,
     errorPause: w.errorPause,
     unlocks: [...w.unlocks],
-    turrets: w.turrets.map(turretView),
+    tierUnlocks: w.tierUnlocks,
+    turrets: w.turrets.map((t) => turretView(t, w.waveElapsed)),
     enemyCount: w.enemies.length,
     projectileCount: w.projectiles.length,
     effectCount,
@@ -149,7 +157,7 @@ function frame(w: World, dt: number): void {
   if (w.events.length > 0) {
     const events = w.events.splice(0);
     post({ type: "events", events });
-    if (events.some((e) => e.type === "gameOver")) post({ type: "save", state: null });
+    if (events.some((e) => e.type === "gameOver" || e.type === "win")) post({ type: "save", state: null });
     else if (events.some((e) => e.type === "waveEnd")) postSave(w);
   }
   const msg = buildSnapshot(w, simMs);
@@ -177,9 +185,8 @@ function replaceWorld(next: (b: Brain) => World): void {
 }
 
 function buildStressWorld(b: Brain): World {
-  const w = new World(b);
+  const w = new World(b, ENDLESS, UNLOCK_KEYS);
   w.water = STRESS_WATER;
-  for (const key of UNLOCK_KEYS) w.buyUnlock(key);
   const spots: { x: number; y: number; d: number }[] = [];
   for (let x = 30; x < w.map.width; x += 50) {
     for (let y = 30; y < w.map.height; y += 50) spots.push({ x, y, d: w.path.distanceTo(x, y) });
@@ -192,6 +199,12 @@ function buildStressWorld(b: Brain): World {
   }
   w.water = STRESS_WATER;
   w.startStress();
+  return w;
+}
+
+function withSetup(w: World, setup: LevelSetup): World {
+  w.starterCode = setup.starterCode;
+  w.tierUnlocks = setup.tierUnlocks;
   return w;
 }
 
@@ -216,7 +229,10 @@ function handle(w: World, msg: ToWorker): void {
       return;
     }
     case "upgrade":
-      replyAndSave(w, "upgrade", w.upgradeTurret(msg.id));
+      replyAndSave(w, "upgrade", w.upgradeTurret(msg.id, msg.path));
+      return;
+    case "move":
+      replyAndSave(w, "move", w.moveTurret(msg.id, msg.x, msg.y));
       return;
     case "upgradeCpu":
       replyAndSave(w, "upgradeCpu", w.upgradeCpu(msg.id));
@@ -237,13 +253,19 @@ function handle(w: World, msg: ToWorker): void {
       replaceWorld(buildStressWorld);
       speed = 3;
       return;
-    case "newGame":
-      replaceWorld((b) => new World(b));
+    case "startLevel": {
+      const level = levelById(msg.levelId);
+      if (!level) {
+        reply("startLevel", { ok: false, error: "Unknown level" });
+        return;
+      }
+      replaceWorld((b) => withSetup(new World(b, level, msg.setup.unlocks), msg.setup));
       speed = 1;
       if (world) postSave(world);
       return;
+    }
     case "load":
-      replaceWorld((b) => restoreWorld(b, msg.state));
+      replaceWorld((b) => withSetup(restoreWorld(b, msg.state, msg.setup.unlocks), msg.setup));
       reply("load", { ok: true });
       return;
     case "setSpeed":
@@ -254,9 +276,6 @@ function handle(w: World, msg: ToWorker): void {
       w.setAutoStart(msg.on);
       reply("setAutoStart", { ok: true });
       postSave(w);
-      return;
-    case "buyUnlock":
-      replyAndSave(w, "buyUnlock", w.buyUnlock(msg.key));
       return;
     case "validate": {
       const { cost, lines, errors } = w.deployCost(msg.source);

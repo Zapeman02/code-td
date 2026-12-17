@@ -1,7 +1,7 @@
 import type { LogLine, ValidationError } from "../brain/brain";
 import type { GameEvent } from "../sim/world";
 import type { SaveState } from "../sim/save";
-import type { FromWorker, Snapshot, ToWorker } from "../worker/protocol";
+import type { FromWorker, LevelSetup, Snapshot, ToWorker } from "../worker/protocol";
 
 type CommandMsg = Exclude<ToWorker, { reqId: number } | { type: "init" } | { type: "frame" }>;
 type CommandResult = Extract<FromWorker, { type: "commandResult" }>;
@@ -23,6 +23,7 @@ export class GameClient {
   onEvents?: (events: GameEvent[]) => void;
   onSave?: (state: SaveState | null) => void;
   onCommandResult?: (r: CommandResult) => void;
+  onDeployed?: (id: number, source: string) => void;
 
   private worker: Worker | null = null;
   private watchdogTimer = 0;
@@ -55,20 +56,22 @@ export class GameClient {
     this.worker?.postMessage(msg);
   }
 
-  newGame(): void {
-    this.send({ type: "newGame" });
+  startLevel(levelId: string, setup: LevelSetup): void {
+    this.send({ type: "startLevel", levelId, setup });
   }
 
-  load(state: SaveState): void {
-    this.send({ type: "load", state });
+  load(state: SaveState, setup: LevelSetup): void {
+    this.send({ type: "load", state, setup });
   }
 
   validate(source: string): Promise<{ errors: ValidationError[]; lines: number; cost: number }> {
     return this.request((reqId) => ({ type: "validate", reqId, source }));
   }
 
-  deploy(id: number, source: string): Promise<{ ok: boolean; error?: string }> {
-    return this.request((reqId) => ({ type: "deploy", reqId, id, source }));
+  async deploy(id: number, source: string): Promise<{ ok: boolean; error?: string }> {
+    const r = await this.request<{ ok: boolean; error?: string }>((reqId) => ({ type: "deploy", reqId, id, source }));
+    if (r.ok) this.onDeployed?.(id, source);
+    return r;
   }
 
   getCode(id: number): Promise<string> {

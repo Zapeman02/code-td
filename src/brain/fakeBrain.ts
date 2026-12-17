@@ -6,6 +6,8 @@ export class FakeBrain implements Brain {
     req.enemies.length
       ? { kind: "fire", target: { enemyId: req.enemies[0].id }, ammo: "normal", rate: 1 }
       : { kind: "scan", mode: "spin", width: 120, angle: 0, left: 0, right: 0 };
+  /** Hook requests; default: the hook is missing, run the ability's default. */
+  hookFn: (req: DecisionRequest) => Action = () => ({ kind: "default" });
   installed = new Map<number, string>();
   budgets = new Map<number, number>();
   unlocks: ReadonlySet<UnlockKey> = new Set();
@@ -41,6 +43,6 @@ export class FakeBrain implements Brain {
 
   decide(reqs: readonly DecisionRequest[]): { decisions: Decision[]; logs: LogLine[] } {
     this.calls++;
-    return { decisions: reqs.map((r) => ({ turretId: r.turretId, action: this.decideFn(r), ops: 1 })), logs: [] };
+    return { decisions: reqs.map((r) => ({ turretId: r.turretId, action: r.hook ? this.hookFn(r) : this.decideFn(r), hook: r.hook, ops: 1 })), logs: [] };
   }
 }

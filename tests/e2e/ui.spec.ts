@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { startFirstLevel } from "./helpers";
 
 const BAD_CODE = "def action(turret, enemies)\n    return wait(1)\n";
 const GOOD_CODE =
@@ -18,7 +19,7 @@ test("full UI loop", async ({ page }) => {
   test.setTimeout(150000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
-  await page.getByTestId("btn-new").click();
+  await startFirstLevel(page);
 
   await page.getByTestId("card-gunner").click();
   await page.locator("#game").click({ position: { x: 250, y: 230 } });
@@ -50,14 +51,6 @@ test("full UI loop", async ({ page }) => {
 
   await page.getByTestId("term-cancel").click();
   await expect(page.getByTestId("terminal")).toBeHidden();
-
-  const beforeBuy = await water(page);
-  await page.getByTestId("btn-market").click();
-  await expect(page.getByTestId("market")).toBeVisible();
-  await page.getByTestId("buy-health").click();
-  await expect.poll(() => water(page)).toBe(beforeBuy - 150);
-  await expect(page.getByTestId("buy-health")).toHaveText("OWNED");
-  await page.getByTestId("market-close").click();
 
   await page.getByTestId("btn-edit").click();
   await setCode(page, GOOD_CODE + "# saved\n");

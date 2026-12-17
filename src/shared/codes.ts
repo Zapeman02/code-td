@@ -29,6 +29,10 @@ export type UnlockKey = (typeof UNLOCK_KEYS)[number];
 export const TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"] as const;
 export type TurretType = (typeof TURRET_TYPES)[number];
 
+/** Upgrade abilities with a code hook: on_<id>(turret, enemies). Order must match HOOKS in runtime.py. */
+export const ABILITY_IDS = ["shotgun", "mortar"] as const;
+export type AbilityId = (typeof ABILITY_IDS)[number];
+
 export const ENEMY_TYPES = ["basic", "fast", "armored", "shielded", "splitter", "camo", "regen", "boss"] as const;
 export type EnemyType = (typeof ENEMY_TYPES)[number];
 

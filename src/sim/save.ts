@@ -1,10 +1,11 @@
 import type { Brain } from "../brain/brain";
-import { COOLING_LEVELS, CPU_LEVELS } from "../data/towers";
+import { COOLING_LEVELS, CPU_LEVELS, CROSSPATH_CAP, MAX_TIER, type Tiers } from "../data/towers";
 import { migrateCode } from "../shared/migrateCode";
-import { TURRET_TYPES, UNLOCK_KEYS, type TurretType, type UnlockKey } from "../shared/codes";
+import { levelById } from "../data/levels";
+import { TURRET_TYPES, type TurretType, type UnlockKey } from "../shared/codes";
 import { World } from "./world";
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 3;
 
 export interface SavedTurret {
   id: number;
@@ -12,7 +13,7 @@ export interface SavedTurret {
   x: number;
   y: number;
   angle: number;
-  level: number;
+  tiers: Tiers;
   cpuLevel: number;
   coolLevel?: number;
   code: string;
@@ -21,12 +22,13 @@ export interface SavedTurret {
 
 export interface SaveState {
   version: number;
+  levelId: string;
   water: number;
+  leaks: number;
   hull: number;
   wave: number;
   won: boolean;
   autoStart: boolean;
-  unlocks: UnlockKey[];
   turrets: SavedTurret[];
   savedAt: number;
 }
@@ -34,19 +36,20 @@ export interface SaveState {
 export function serializeWorld(w: World): SaveState {
   return {
     version: SAVE_VERSION,
+    levelId: w.level.id,
     water: w.water,
+    leaks: w.leaks,
     hull: w.hull,
     wave: w.wave,
     won: w.won,
     autoStart: w.autoStart,
-    unlocks: [...w.unlocks],
     turrets: w.turrets.map((t) => ({
       id: t.id,
       type: t.def.type,
       x: t.x,
       y: t.y,
       angle: t.angle,
-      level: t.level,
+      tiers: t.tiers,
       cpuLevel: t.cpuLevel,
       coolLevel: t.coolLevel,
       code: t.code,
@@ -56,15 +59,22 @@ export function serializeWorld(w: World): SaveState {
   };
 }
 
-export function restoreWorld(brain: Brain, state: SaveState): World {
-  const w = new World(brain);
+const isTier = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_TIER;
+
+function isTiers(v: unknown): v is Tiers {
+  return Array.isArray(v) && v.length === 2 && v.every(isTier) && Math.min(v[0], v[1]) <= CROSSPATH_CAP;
+}
+
+export function restoreWorld(brain: Brain, state: SaveState, unlocks: Iterable<UnlockKey>): World {
+  const level = levelById(state.levelId);
+  if (!level) throw new Error(`Unknown level ${state.levelId}`);
+  const w = new World(brain, level, unlocks);
   w.water = state.water;
+  w.leaks = state.leaks;
   w.hull = state.hull;
   w.wave = state.wave;
   w.won = state.won;
   w.autoStart = state.autoStart;
-  for (const key of state.unlocks) w.unlocks.add(key);
-  brain.setUnlocks(w.unlocks);
   for (const t of state.turrets) w.restoreTurret({ ...t, code: migrateCode(t.code) });
   return w;
 }
@@ -81,10 +91,7 @@ function isSavedTurret(v: unknown): v is SavedTurret {
     isNum(t.x) &&
     isNum(t.y) &&
     isNum(t.angle) &&
-    isNum(t.level) &&
-    Number.isInteger(t.level) &&
-    t.level >= 0 &&
-    t.level <= 3 &&
+    isTiers(t.tiers) &&
     isNum(t.cpuLevel) &&
     Number.isInteger(t.cpuLevel) &&
     t.cpuLevel >= 0 &&
@@ -100,13 +107,14 @@ export function isSaveState(x: unknown): x is SaveState {
   const s = x as Record<string, unknown>;
   return (
     s.version === SAVE_VERSION &&
+    typeof s.levelId === "string" &&
+    levelById(s.levelId) !== undefined &&
     isNum(s.water) &&
+    isNum(s.leaks) &&
     isNum(s.hull) &&
     isNum(s.wave) &&
     typeof s.won === "boolean" &&
     typeof s.autoStart === "boolean" &&
-    Array.isArray(s.unlocks) &&
-    s.unlocks.every((u) => typeof u === "string" && (UNLOCK_KEYS as readonly string[]).includes(u)) &&
     Array.isArray(s.turrets) &&
     s.turrets.every(isSavedTurret) &&
     isNum(s.savedAt)

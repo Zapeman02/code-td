@@ -11,7 +11,7 @@ function enemy(id: number, over: Partial<DecisionEnemy> = {}): DecisionEnemy {
 }
 
 function request(turretId: number, enemies: DecisionEnemy[] = []): DecisionRequest {
-  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, heat: 0, cooling: 10, level: 1, enemies };
+  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies };
 }
 
 function run(source: string, enemies: DecisionEnemy[] = [enemy(7)], budget = 1000) {
@@ -174,5 +174,45 @@ describe("PyBrain", () => {
     expect(decision.action.kind).toBe("fire");
     expect(Atomics.load(new Int32Array(shared, 4, 1), 0)).toBe(0);
     expect(Atomics.load(new Int32Array(shared, 0, 1), 0)).toBe(0);
+  });
+
+  describe("hooks", () => {
+    const hookReq = (tiers: [number, number]): DecisionRequest => ({ ...request(1, [enemy(7), enemy(8)]), tiers, hook: "shotgun" });
+    const decideHook = (source: string, tiers: [number, number] = [2, 0]) => {
+      expect(brain.install(1, source, 1000)).toEqual([]);
+      const { decisions, logs } = brain.decide([hookReq(tiers)]);
+      return { decision: decisions[0], logs };
+    };
+    const stub = "def on_shotgun(turret, enemies):\n    # loaded\n    pass\n";
+
+    it("uses the default when the hook is missing or empty", () => {
+      expect(decideHook(DEFAULT_CODE).decision.action).toEqual({ kind: "default" });
+      expect(decideHook(`${DEFAULT_CODE}\n${stub}`).decision.action).toEqual({ kind: "default" });
+      expect(decideHook(DEFAULT_CODE).decision.hook).toBe("shotgun");
+    });
+
+    it("calls the hook and accepts fire, fire_at and None", () => {
+      const fire = decideHook(`${DEFAULT_CODE}\ndef on_shotgun(turret, enemies):\n    return fire(enemies[1])\n`);
+      expect(fire.decision.action).toEqual({ kind: "fire", target: { enemyId: 8 }, ammo: "normal", rate: 1 });
+      const at = decideHook(`${DEFAULT_CODE}\ndef on_shotgun(turret, enemies):\n    return fire_at(1, 2)\n`);
+      expect(at.decision.action).toEqual({ kind: "fire", target: { x: 1, y: 2 }, ammo: "normal", rate: 1 });
+      const hold = decideHook(`${DEFAULT_CODE}\ndef on_shotgun(turret, enemies):\n    return None\n`);
+      expect(hold.decision.action.kind).toBe("wait");
+      const bad = decideHook(`${DEFAULT_CODE}\ndef on_shotgun(turret, enemies):\n    return scan(Scan.spin)\n`);
+      expect(bad.decision.action.kind).toBe("error");
+      expect(bad.logs[0].text).toContain("on_shotgun() must return");
+    });
+
+    it("turret.has() reflects bought tiers", () => {
+      const src = 'def action(turret, enemies):\n    print(turret.has("twin_feed"), turret.has("shotgun"), turret.has("heavy_rounds"), turret.level)\n    return wait(1)\n';
+      expect(brain.install(1, src, 1000)).toEqual([]);
+      const { logs } = brain.decide([{ ...request(1), tiers: [1, 1] }]);
+      expect(logs[0].text).toBe("True False True 2");
+    });
+
+    it("validates hook signatures and doesn't count empty hooks as code", () => {
+      expect(brain.validate(`${DEFAULT_CODE}\ndef on_mortar(turret):\n    pass\n`).errors[0].message).toContain("def on_mortar(turret, enemies):");
+      expect(brain.validate(`${DEFAULT_CODE}\n${stub}`).lines).toBe(brain.validate(DEFAULT_CODE).lines);
+    });
   });
 });

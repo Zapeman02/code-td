@@ -1,5 +1,6 @@
 import type { ProjectileKind } from "../data/towers";
 import type { Ammo } from "../shared/codes";
+import type { Turret } from "./turret";
 
 export interface Projectile {
   kind: ProjectileKind;
@@ -15,4 +16,7 @@ export interface Projectile {
   slowFactor: number;
   slowDuration: number;
   alive: boolean;
+  /** Shells only: bomblets dropped on impact. */
+  cluster: number;
+  owner: Turret | null;
 }

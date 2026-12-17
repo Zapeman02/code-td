@@ -8,6 +8,8 @@ TRAIT_BITS = [(1, "armored"), (2, "shielded"), (4, "fast"), (8, "splitter"), (16
 AMMO_CODES = {"normal": 0, "pierce": 1, "explosive": 2, "cryo": 3}
 SCAN_CODES = {"spin": 0, "sweep": 1, "hold": 2}
 TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"]
+HOOKS = ["shotgun", "mortar"]
+HOOK_FUNCS = {f"on_{h}" for h in HOOKS}
 ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS)}
 ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress": "tracking",
                "speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
@@ -15,7 +17,7 @@ FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
                 "thermal": "Thermal Sensor", "memory": "Memory Module", "radar": "Radar", "predictor": "Predictor"}
-BASE_ATTRS = {"id", "x", "y", "angle", "type", "level"}
+BASE_ATTRS = {"id", "x", "y", "angle", "type", "level", "has"}
 SAFE_METHODS = {"append", "pop", "insert", "remove", "index", "count", "sort", "reverse", "copy", "clear",
                 "get", "keys", "values", "items", "setdefault", "update", "add", "discard",
                 "lower", "upper", "startswith", "endswith", "strip", "split"}
@@ -49,7 +51,7 @@ if _encoding_token is not None:
     IGNORED_TOKENS.add(_encoding_token)
 
 UNDERSCORE_MSG = "Names starting with _ are not allowed"
-BLACK_MARKET = "in the API Black Market"
+LOCKED_HINT = "unlocks in a later level"
 
 
 class _Choice:
@@ -106,6 +108,7 @@ class SizeLimit(Exception):
 UNLOCKS: set[str] = set()
 PATH: list[tuple[float, float, float]] = []
 SLOTS: dict[int, "Slot"] = {}
+TIER_IDS: dict[str, list[list[str]]] = {}
 _ops = [0, 0]
 _prints: list[str] = []
 _print_overflow = [False]
@@ -115,6 +118,7 @@ def reset():
     UNLOCKS.clear()
     PATH.clear()
     SLOTS.clear()
+    TIER_IDS.clear()
     _ops[:] = [0, 0]
     _prints.clear()
     _print_overflow[0] = False
@@ -189,7 +193,7 @@ def _print(*args):
 def _require(attr):
     key = ATTR_UNLOCK[attr]
     if key not in UNLOCKS:
-        raise LockedError(f'.{attr} is locked, buy "{UNLOCK_NAMES[key]}" {BLACK_MARKET}')
+        raise LockedError(f'.{attr} is locked, "{UNLOCK_NAMES[key]}" {LOCKED_HINT}')
 
 
 class Enemy:
@@ -242,18 +246,25 @@ class Enemy:
 
 
 class Turret:
-    __slots__ = ("id", "x", "y", "angle", "type", "level", "_heat", "_cooling", "_memory")
+    __slots__ = ("id", "x", "y", "angle", "type", "level", "_heat", "_cooling", "_memory", "_owned")
 
-    def __init__(self, id, x, y, angle, type, level, heat, cooling, memory):
+    def __init__(self, id, x, y, angle, type, tiers, heat, cooling, memory):
         self.id = id
         self.x = x
         self.y = y
         self.angle = angle
         self.type = type
-        self.level = level
+        self.level = tiers[0] + tiers[1]
         self._heat = heat
         self._cooling = cooling
         self._memory = memory
+        paths = TIER_IDS.get(type, [[], []])
+        self._owned = frozenset(paths[0][:tiers[0]] + paths[1][:tiers[1]])
+
+    def has(self, name):
+        if not isinstance(name, str):
+            raise TypeError('has() needs an upgrade name, like "shotgun"')
+        return name in self._owned
 
     @property
     def heat(self):
@@ -296,12 +307,16 @@ def fire(target, ammo=DEFAULT_AMMO, rate=1.0):
     code = AMMO_CODES[_choice(ammo, "Ammo", "ammo")]
     rate = _num(rate, "rate")
     if rate != 1.0 and "thermal" not in UNLOCKS:
-        raise LockedError(f'rate= is locked, buy "{UNLOCK_NAMES["thermal"]}" {BLACK_MARKET}')
+        raise LockedError(f'rate= is locked, "{UNLOCK_NAMES["thermal"]}" {LOCKED_HINT}')
     if isinstance(target, Enemy):
         return Action(1, target.id, code, rate)
     if isinstance(target, (tuple, list)) and len(target) == 2:
         return Action(2, _num(target[0], "x"), _num(target[1], "y"), code, rate)
     raise TypeError("fire() target must be an enemy or (x, y)")
+
+
+def fire_at(x, y, ammo=DEFAULT_AMMO, rate=1.0):
+    return fire((x, y), ammo, rate)
 
 
 def wait(seconds):
@@ -315,7 +330,7 @@ def scan(mode, width=120, angle=0, left=0, right=90):
 
 def predict(e, seconds):
     if "predictor" not in UNLOCKS:
-        raise LockedError(f'predict() is locked, buy "{UNLOCK_NAMES["predictor"]}" {BLACK_MARKET}')
+        raise LockedError(f'predict() is locked, "{UNLOCK_NAMES["predictor"]}" {LOCKED_HINT}')
     if not isinstance(e, Enemy):
         raise TypeError("predict() needs an enemy")
     seconds = _num(seconds, "seconds")
@@ -344,7 +359,7 @@ SAFE_BUILTINS = {
 
 def _locked_msg(attr):
     key = ATTR_UNLOCK[attr]
-    return f'.{attr} is locked, buy "{UNLOCK_NAMES[key]}" {BLACK_MARKET}'
+    return f'.{attr} is locked, "{UNLOCK_NAMES[key]}" {LOCKED_HINT}'
 
 
 def validate(source):
@@ -352,17 +367,22 @@ def validate(source):
         return [(1, 0, f"Code too long (max {MAX_SOURCE_CHARS} characters)")], 0
 
     try:
-        lines = len({t.start[0] for t in tokenize.generate_tokens(io.StringIO(source).readline)
-                     if t.type not in IGNORED_TOKENS})
+        code_lines = {t.start[0] for t in tokenize.generate_tokens(io.StringIO(source).readline)
+                      if t.type not in IGNORED_TOKENS}
     except Exception:
-        lines = 0
+        code_lines = set()
 
     try:
         tree = ast.parse(source)
     except SyntaxError as e:
-        return [(e.lineno or 1, e.offset or 0, f"SyntaxError: {e.msg}")], lines
+        return [(e.lineno or 1, e.offset or 0, f"SyntaxError: {e.msg}")], len(code_lines)
     except (ValueError, RecursionError, MemoryError) as e:
-        return [(1, 0, f"SyntaxError: {type(e).__name__}")], lines
+        return [(1, 0, f"SyntaxError: {type(e).__name__}")], len(code_lines)
+
+    for stmt in tree.body:
+        if _is_empty_hook(stmt):
+            code_lines -= set(range(stmt.lineno, (stmt.end_lineno or stmt.lineno) + 1))
+    lines = len(code_lines)
 
     errors: set[tuple[int, int, str]] = set()
 
@@ -380,6 +400,8 @@ def validate(source):
             every_arg = a.posonlyargs + a.args + a.kwonlyargs + [x for x in (a.vararg, a.kwarg) if x]
             if node.returns is not None or any(x.annotation is not None for x in every_arg):
                 err(node, "Type annotations are not allowed")
+            if node.name in HOOK_FUNCS and not _two_args(a):
+                err(node, f"Define the hook as: def {node.name}(turret, enemies):")
         elif isinstance(node, ast.FormattedValue):
             if node.format_spec is not None:
                 err(node, "Format specs in f-strings are not allowed")
@@ -391,7 +413,7 @@ def validate(source):
             elif node.id in BANNED_NAMES:
                 err(node, f"'{node.id}' is not allowed")
             elif node.id in FUNC_UNLOCK and FUNC_UNLOCK[node.id] not in UNLOCKS:
-                err(node, f'{node.id}() is locked, buy "{UNLOCK_NAMES[FUNC_UNLOCK[node.id]]}" {BLACK_MARKET}')
+                err(node, f'{node.id}() is locked, "{UNLOCK_NAMES[FUNC_UNLOCK[node.id]]}" {LOCKED_HINT}')
         elif isinstance(node, ast.Attribute):
             if isinstance(node.value, ast.Name) and node.value.id in ENUMS:
                 name = node.value.id
@@ -420,12 +442,13 @@ def validate(source):
                         err(node.left, msg)
         elif isinstance(node, ast.Call):
             fn = node.func.id if isinstance(node.func, ast.Name) else None
-            if fn == "fire":
+            if fn in ("fire", "fire_at"):
                 for kw in node.keywords:
                     unlock = FIRE_KW_UNLOCK.get(kw.arg) if kw.arg else None
                     if unlock and unlock not in UNLOCKS:
-                        err(kw, f'{kw.arg}= is locked, buy "{UNLOCK_NAMES[unlock]}" {BLACK_MARKET}')
-                choice_args = [kw.value for kw in node.keywords if kw.arg == "ammo"] + node.args[1:2]
+                        err(kw, f'{kw.arg}= is locked, "{UNLOCK_NAMES[unlock]}" {LOCKED_HINT}')
+                ammo_pos = 1 if fn == "fire" else 2
+                choice_args = [kw.value for kw in node.keywords if kw.arg == "ammo"] + node.args[ammo_pos:ammo_pos + 1]
                 group = "Ammo"
             elif fn == "scan":
                 choice_args = [kw.value for kw in node.keywords if kw.arg == "mode"] + node.args[:1]
@@ -445,15 +468,22 @@ def validate(source):
 
     if not errors:
         defs = [s for s in tree.body if isinstance(s, ast.FunctionDef) and s.name == "action"]
-        ok = False
-        if defs:
-            a = defs[-1].args
-            ok = (len(a.posonlyargs) + len(a.args) == 2 and not a.defaults and not a.kw_defaults
-                  and a.vararg is None and a.kwarg is None and not a.kwonlyargs)
-        if not ok:
+        if not defs or not _two_args(defs[-1].args):
             errors.add((1, 0, "Define the function: def action(turret, enemies):"))
 
     return sorted(errors, key=lambda e: (e[0], e[1])), lines
+
+
+def _two_args(a):
+    return (len(a.posonlyargs) + len(a.args) == 2 and not a.defaults and not a.kw_defaults
+            and a.vararg is None and a.kwarg is None and not a.kwonlyargs)
+
+
+def _is_empty_hook(stmt):
+    """A hook stub whose body is only pass, ... or a docstring: the ability runs its default."""
+    return (isinstance(stmt, ast.FunctionDef) and stmt.name in HOOK_FUNCS
+            and all(isinstance(b, ast.Pass) or (isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant))
+                    for b in stmt.body))
 
 
 def _clone(node):
@@ -552,10 +582,11 @@ def _error_line(e):
 
 
 class Slot:
-    __slots__ = ("action", "budget", "memory")
+    __slots__ = ("action", "hooks", "budget", "memory")
 
-    def __init__(self, action, budget, memory):
+    def __init__(self, action, hooks, budget, memory):
         self.action = action
+        self.hooks = hooks
         self.budget = budget
         self.memory = memory
 
@@ -565,7 +596,9 @@ def install(turret_id, source, budget):
     if errors:
         return errors
     try:
-        tree = _Instrument().visit(ast.parse(source))
+        tree = ast.parse(source)
+        empty = {stmt.name for stmt in tree.body if _is_empty_hook(stmt)}
+        tree = _Instrument().visit(tree)
         ast.fix_missing_locations(tree)
         code = compile(tree, "<turret>", "exec")
     except Exception as e:
@@ -575,7 +608,7 @@ def install(turret_id, source, budget):
         "__builtins__": SAFE_BUILTINS,
         "_tick": _tick, "_guard_iter": _guard_iter, "_guard_mul": _guard_mul, "_guard_pow": _guard_pow,
         "_guard_lshift": _guard_lshift, "_guard_add": _guard_add, "_guard_mod": _guard_mod,
-        "fire": fire, "wait": wait, "scan": scan, "predict": predict, "print": _print, **ENUM_OBJECTS,
+        "fire": fire, "fire_at": fire_at, "wait": wait, "scan": scan, "predict": predict, "print": _print, **ENUM_OBJECTS,
     }
     _ops[:] = [0, budget]
     _prints.clear()
@@ -589,7 +622,11 @@ def install(turret_id, source, budget):
     action = g.get("action")
     if not callable(action):
         return [(1, 0, "Define the function: def action(turret, enemies):")]
-    SLOTS[turret_id] = Slot(action, budget, {})
+    hooks = {}
+    for h in HOOKS:
+        fn = g.get(f"on_{h}")
+        hooks[h] = fn if callable(fn) and f"on_{h}" not in empty else None
+    SLOTS[turret_id] = Slot(action, hooks, budget, {})
     return []
 
 
@@ -601,6 +638,11 @@ def set_budget(turret_id, budget):
 
 def remove(turret_id):
     SLOTS.pop(turret_id, None)
+
+
+def set_tiers(table):
+    TIER_IDS.clear()
+    TIER_IDS.update({str(k): [list(map(str, p)) for p in v] for k, v in dict(table).items()})
 
 
 def set_unlocks(keys):
@@ -626,15 +668,21 @@ def _memory_ok(memory):
                for k, v in memory.items())
 
 
-def _run(slot, turret, enemies):
+def _run(fn, hook, turret, enemies):
     try:
-        out = _call(slot.action, turret, enemies)
+        out = _call(fn, turret, enemies)
     except CpuLimit:
-        return None, CPU_STALL, 1, f"CPU limit exceeded ({_ops[0]}/{slot.budget} ops)"
+        return None, CPU_STALL, 1, f"CPU limit exceeded ({_ops[0]}/{_ops[1]} ops)"
     except KeyboardInterrupt:
         return None, ERROR_STALL, 2, "Execution timeout"
     except BaseException as e:
         return None, ERROR_STALL, 2, f"line {_error_line(e)}: {type(e).__name__}: {e}"
+    if hook:
+        if out is None or (isinstance(out, Action) and out.kind == 3):
+            return Action(3, 0.0), 0, 0, ""
+        if not isinstance(out, Action) or out.kind not in (1, 2):
+            return None, ERROR_STALL, 2, f"on_{hook}() must return fire(...), fire_at(...) or None"
+        return out, 0, 0, ""
     if not isinstance(out, Action):
         return None, ERROR_STALL, 2, "action() must return fire(...), wait(...) or scan(...)"
     return out, 0, 0, ""
@@ -646,9 +694,10 @@ def decide(buf, n_turrets):
     logs = []
     pos = 0
     for _ in range(int(n_turrets)):
-        tid, x, y, angle, heat, cooling, level, type_code, n = data[pos:pos + 9]
-        tid, n = int(tid), int(n)
-        pos += 9
+        tid, x, y, angle, heat, cooling, tier_a, tier_b, type_code, hook_code, n = data[pos:pos + 11]
+        tid, n, hook_code = int(tid), int(n), int(hook_code)
+        hook = HOOKS[hook_code - 1] if hook_code > 0 else None
+        pos += 11
         enemies = []
         for k in range(n):
             e = data[pos + k * 10:pos + k * 10 + 10]
@@ -657,15 +706,20 @@ def decide(buf, n_turrets):
 
         slot = SLOTS.get(tid)
         if slot is None:
-            results += [tid, 0, ERROR_STALL, 0, 0, 0, 0, 0]
+            results += [tid, 0, ERROR_STALL, 0, 0, 0, 0, 0, hook_code]
             logs.append([tid, 2, "No code installed"])
             continue
+        fn = slot.hooks.get(hook) if hook else slot.action
+        if fn is None:
+            results += [tid, 5, 0, 0, 0, 0, 0, 0, hook_code]
+            continue
 
-        turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], int(level), heat, cooling, slot.memory)
+        turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], (int(tier_a), int(tier_b)), heat, cooling,
+                        slot.memory)
         _ops[:] = [0, slot.budget]
         _prints.clear()
         _print_overflow[0] = False
-        action, stall, level_code, text = _run(slot, turret, enemies)
+        action, stall, level_code, text = _run(fn, hook, turret, enemies)
         ops = _ops[0]
         if action is None:
             logs.append([tid, level_code, text])
@@ -681,9 +735,9 @@ def decide(buf, n_turrets):
             logs.append([tid, 1, f"Print limit reached ({MAX_PRINT_LINES} lines per call)"])
 
         if action is None:
-            results += [tid, 0, stall, 0, 0, 0, 0, ops]
+            results += [tid, 0, stall, 0, 0, 0, 0, ops, hook_code]
         else:
-            results += [tid, action.kind, action.a, action.b, action.c, action.d, action.e, ops]
+            results += [tid, action.kind, action.a, action.b, action.c, action.d, action.e, ops, hook_code]
     return [results, logs]
 
 

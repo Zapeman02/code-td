@@ -114,7 +114,7 @@ export class ApiDiagram {
         svg("text", { x: x + 12, y: ry + 12, fill: lock ? DIM : BONE, opacity: lock ? 0.55 : 1 }, f.name),
       );
       if (lock) {
-        row.append(padlockAt(x + w - 20, ry + 2, 11, DIM), svg("title", {}, `${lock} (API Black Market)`));
+        row.append(padlockAt(x + w - 20, ry + 2, 11, DIM), svg("title", {}, `${lock} (unlocks in a later level)`));
       }
       g.append(this.clickable(row, f.entry));
     });

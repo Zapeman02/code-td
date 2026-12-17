@@ -1,4 +1,4 @@
-import type { Ammo, TurretType } from "../shared/codes";
+import type { AbilityId, Ammo, TurretType } from "../shared/codes";
 
 export type ProjectileKind = "bullet" | "shell" | "hitscan" | "frost";
 
@@ -11,13 +11,47 @@ export interface UpgradeMods {
   slowDurationMul?: number;
   /** Overrides the speed multiplier applied by slows (0.5 = half speed). */
   slowFactor?: number;
+  pelletsAdd?: number;
+  /** Bomblets each shell drops on impact. */
+  clusterAdd?: number;
+  abilityCooldownMul?: number;
 }
 
-export interface UpgradeLevel {
-  name: string;
-  cost: number;
-  mods: UpgradeMods;
+export interface AbilityDef {
+  id: AbilityId;
+  /** Seconds between uses. */
+  cooldown: number;
+  /** What the hook gets and what it should return, shown in the stub and the workshop. */
+  hookDoc: string;
+  /** What happens when the hook is missing or empty. */
+  defaultDoc: string;
+  /** Hook sees every enemy on the map, not only the vision cone. */
+  global: boolean;
 }
+
+export interface UpgradeTier {
+  /** snake_case name used by turret.has(). */
+  id: string;
+  name: string;
+  /** Water to buy it on a turret in a level. */
+  cost: number;
+  /** Stars to unlock it in the workshop. */
+  stars: number;
+  description: string;
+  mods: UpgradeMods;
+  ability?: AbilityDef;
+}
+
+export interface UpgradePath {
+  name: string;
+  tiers: readonly [UpgradeTier, UpgradeTier, UpgradeTier];
+}
+
+export type Tiers = readonly [number, number];
+
+export const MAX_TIER = 3;
+/** Only one path may go past this tier. */
+export const CROSSPATH_CAP = 2;
 
 export interface TurretDef {
   type: TurretType;
@@ -41,7 +75,7 @@ export interface TurretDef {
   slowFactor: number;
   slowDuration: number;
   ammo: readonly Ammo[];
-  upgrades: readonly [UpgradeLevel, UpgradeLevel, UpgradeLevel];
+  paths: readonly [UpgradePath, UpgradePath];
 }
 
 export const MAX_HEAT = 100;
@@ -78,6 +112,32 @@ export const CPU_LEVELS: readonly { budget: number; cost: number }[] = [
   { budget: 2500, cost: 600 },
 ];
 
+const tier = (id: string, name: string, cost: number, stars: number, description: string, mods: UpgradeMods, ability?: AbilityDef): UpgradeTier => ({
+  id,
+  name,
+  cost,
+  stars,
+  description,
+  mods,
+  ability,
+});
+
+const SHOTGUN: AbilityDef = {
+  id: "shotgun",
+  cooldown: 3,
+  hookDoc: "Shotgun is loaded. Return fire(e) to blast pellets at e and the enemies around it, or None to hold.",
+  defaultDoc: "blasts enemies[0]",
+  global: false,
+};
+
+const MORTAR: AbilityDef = {
+  id: "mortar",
+  cooldown: 4,
+  hookDoc: "Mortar is loaded. enemies holds every enemy on the map. Return fire_at(x, y) to drop a shell anywhere, or None to hold.",
+  defaultDoc: "hits the enemy furthest along the road",
+  global: true,
+};
+
 export const TURRETS: Record<TurretType, TurretDef> = {
   gunner: {
     type: "gunner",
@@ -95,10 +155,23 @@ export const TURRETS: Record<TurretType, TurretDef> = {
     slowFactor: 1,
     slowDuration: 0,
     ammo: ["normal", "pierce"],
-    upgrades: [
-      { name: "Heavy rounds", cost: 120, mods: { damageAdd: 1 } },
-      { name: "Long barrels", cost: 240, mods: { rangeMul: 1.2 } },
-      { name: "Belt feed", cost: 500, mods: { cooldownMul: 0.6 } },
+    paths: [
+      {
+        name: "Multi-barrel",
+        tiers: [
+          tier("twin_feed", "Twin feed", 150, 1, "Fires 25% faster.", { cooldownMul: 0.8 }),
+          tier("shotgun", "Shotgun", 350, 2, "Every 3 s: a blast of 5 pellets. Hook: on_shotgun.", {}, SHOTGUN),
+          tier("triple_barrel", "Triple barrel", 800, 3, "Shotgun gets 8 pellets and reloads in 1.8 s.", { pelletsAdd: 3, abilityCooldownMul: 0.6 }),
+        ],
+      },
+      {
+        name: "Heavy rounds",
+        tiers: [
+          tier("heavy_rounds", "Heavy rounds", 120, 1, "+1 damage.", { damageAdd: 1 }),
+          tier("long_barrels", "Long barrels", 240, 2, "+20% range.", { rangeMul: 1.2 }),
+          tier("ap_rounds", "AP rounds", 600, 3, "+2 damage.", { damageAdd: 2 }),
+        ],
+      },
     ],
   },
   cannon: {
@@ -117,10 +190,23 @@ export const TURRETS: Record<TurretType, TurretDef> = {
     slowFactor: 1,
     slowDuration: 0,
     ammo: ["normal", "explosive"],
-    upgrades: [
-      { name: "Wide charge", cost: 240, mods: { splashMul: 1.3 } },
-      { name: "Scrap shrapnel", cost: 480, mods: { damageAdd: 2 } },
-      { name: "Auto loader", cost: 1000, mods: { cooldownMul: 0.7 } },
+    paths: [
+      {
+        name: "Mortar",
+        tiers: [
+          tier("wide_charge", "Wide charge", 240, 1, "+30% splash radius.", { splashMul: 1.3 }),
+          tier("mortar", "Mortar", 500, 2, "Every 4 s: a shell anywhere on the map. Hook: on_mortar.", {}, MORTAR),
+          tier("heavy_mortar", "Heavy mortar", 1000, 3, "+2 damage, mortar reloads in 2 s.", { damageAdd: 2, abilityCooldownMul: 0.5 }),
+        ],
+      },
+      {
+        name: "Cluster",
+        tiers: [
+          tier("scrap_shrapnel", "Scrap shrapnel", 300, 1, "+2 damage.", { damageAdd: 2 }),
+          tier("cluster_bombs", "Cluster bombs", 600, 2, "Shells drop 3 bomblets on impact.", { clusterAdd: 3 }),
+          tier("auto_loader", "Auto loader", 1000, 3, "Fires 30% faster, 5 bomblets.", { cooldownMul: 0.7, clusterAdd: 2 }),
+        ],
+      },
     ],
   },
   sniper: {
@@ -139,10 +225,23 @@ export const TURRETS: Record<TurretType, TurretDef> = {
     slowFactor: 1,
     slowDuration: 0,
     ammo: ["normal", "pierce"],
-    upgrades: [
-      { name: "Hollow points", cost: 210, mods: { damageAdd: 4 } },
-      { name: "Greased mount", cost: 420, mods: { turnMul: 1.6 } },
-      { name: "Rail rifle", cost: 875, mods: { damageAdd: 10 } },
+    paths: [
+      {
+        name: "Precision",
+        tiers: [
+          tier("hollow_points", "Hollow points", 210, 1, "+4 damage.", { damageAdd: 4 }),
+          tier("greased_mount", "Greased mount", 420, 2, "Turns 60% faster.", { turnMul: 1.6 }),
+          tier("rail_rifle", "Rail rifle", 875, 3, "+10 damage.", { damageAdd: 10 }),
+        ],
+      },
+      {
+        name: "Marksman",
+        tiers: [
+          tier("scope", "Scope", 200, 1, "+20% range.", { rangeMul: 1.2 }),
+          tier("bolt_action", "Bolt action", 450, 2, "Reloads 25% faster.", { cooldownMul: 0.75 }),
+          tier("semi_auto", "Semi-auto", 900, 3, "Reloads 30% faster.", { cooldownMul: 0.7 }),
+        ],
+      },
     ],
   },
   cryo: {
@@ -161,10 +260,47 @@ export const TURRETS: Record<TurretType, TurretDef> = {
     slowFactor: 0.7,
     slowDuration: 1.5,
     ammo: ["normal", "cryo"],
-    upgrades: [
-      { name: "Thick coolant", cost: 180, mods: { slowDurationMul: 1.5 } },
-      { name: "Pressure pump", cost: 360, mods: { rangeMul: 1.25 } },
-      { name: "Liquid nitrogen", cost: 750, mods: { damageAdd: 1, slowFactor: 0.5 } },
+    paths: [
+      {
+        name: "Deep freeze",
+        tiers: [
+          tier("thick_coolant", "Thick coolant", 180, 1, "Slows last 50% longer.", { slowDurationMul: 1.5 }),
+          tier("pressure_pump", "Pressure pump", 360, 2, "+25% range.", { rangeMul: 1.25 }),
+          tier("liquid_nitrogen", "Liquid nitrogen", 750, 3, "+1 damage, slows to half speed.", { damageAdd: 1, slowFactor: 0.5 }),
+        ],
+      },
+      {
+        name: "Rapid spray",
+        tiers: [
+          tier("wide_nozzle", "Wide nozzle", 200, 1, "+15% range.", { rangeMul: 1.15 }),
+          tier("fast_pump", "Fast pump", 400, 2, "Sprays 30% faster.", { cooldownMul: 0.7 }),
+          tier("flash_freeze", "Flash freeze", 800, 3, "Slows last twice as long.", { slowDurationMul: 2 }),
+        ],
+      },
     ],
   },
 };
+
+/** Tiers owned on a turret: every tier up to the reached one on each path. */
+export function ownedTiers(def: TurretDef, tiers: Tiers): UpgradeTier[] {
+  return [...def.paths[0].tiers.slice(0, tiers[0]), ...def.paths[1].tiers.slice(0, tiers[1])];
+}
+
+/** Why the next tier on a path can't be bought, ignoring water, or null if it can. */
+export function tierBlock(tiers: Tiers, path: 0 | 1, unlocked: Tiers): string | null {
+  const next = tiers[path] + 1;
+  if (next > MAX_TIER) return "Maxed";
+  const other = tiers[1 - path];
+  if (next > CROSSPATH_CAP && other > CROSSPATH_CAP) return `Other path is past tier ${CROSSPATH_CAP}`;
+  if (next > unlocked[path]) return "Unlock in the workshop";
+  return null;
+}
+
+/** Inactive hook stub inserted into a turret type's script when its tier is unlocked. */
+export function hookStub(ability: AbilityDef): string {
+  return `def on_${ability.id}(turret, enemies):
+    # ${ability.hookDoc}
+    # Left empty, it ${ability.defaultDoc}.
+    pass
+`;
+}

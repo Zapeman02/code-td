@@ -8,7 +8,8 @@ import { loadTestBrain } from "./pyodide";
 let brain: PyBrain;
 
 function wrap(example: string): string {
-  if (example.includes("def ")) return example;
+  if (example.includes("def action")) return example;
+  if (example.includes("def ")) return `${example}\n\ndef action(turret, enemies):\n    return wait(1)\n`;
   const body = example
     .split("\n")
     .map((line) => `    ${line}`)

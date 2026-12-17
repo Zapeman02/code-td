@@ -9,7 +9,7 @@ export interface SpawnGroup {
   delay: number;
 }
 
-const g = (enemy: EnemyType, count: number, interval: number, delay = 0): SpawnGroup => ({ enemy, count, interval, delay });
+export const g = (enemy: EnemyType, count: number, interval: number, delay = 0): SpawnGroup => ({ enemy, count, interval, delay });
 
 /** ROUNDS[0] is wave 1. */
 export const ROUNDS: readonly (readonly SpawnGroup[])[] = [

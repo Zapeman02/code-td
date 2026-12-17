@@ -1,26 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Action, DecisionRequest } from "../../src/brain/brain";
 import { FakeBrain } from "../../src/brain/fakeBrain";
-import { WIN_WAVE } from "../../src/data/economy";
-import { UNLOCKS } from "../../src/data/unlocks";
-import { TRAIT_BIT, type TurretType, type UnlockKey } from "../../src/shared/codes";
+import { LEVELS, type LevelDef } from "../../src/data/levels";
+import { emptyProgress, tierUnlocks, unlockTier, unlocksFor, type Progress } from "../../src/save/progress";
+import { TRAIT_BIT, TURRET_TYPES, type TurretType } from "../../src/shared/codes";
 import { DT } from "../../src/sim/constants";
 import { angleTo } from "../../src/sim/geometry";
+import { tierBlock } from "../../src/data/towers";
 import { World } from "../../src/sim/world";
 
 const MAX_WAVE_SECONDS = 600;
 const BUILD_ORDER: readonly TurretType[] = ["gunner", "gunner", "cannon", "sniper", "cryo"];
-const SPOTS: readonly { x: number; y: number }[] = [
-  { x: 245, y: 215 }, { x: 355, y: 215 }, { x: 245, y: 330 }, { x: 355, y: 330 },
-  { x: 360, y: 395 }, { x: 450, y: 395 }, { x: 450, y: 505 }, { x: 540, y: 395 },
-  { x: 540, y: 505 }, { x: 545, y: 330 }, { x: 655, y: 330 }, { x: 545, y: 255 },
-  { x: 655, y: 255 }, { x: 660, y: 150 }, { x: 790, y: 255 }, { x: 910, y: 255 },
-  { x: 790, y: 380 }, { x: 910, y: 380 }, { x: 790, y: 500 }, { x: 910, y: 500 },
-  { x: 900, y: 545 }, { x: 800, y: 650 }, { x: 910, y: 660 },
-];
 
 interface Strategy {
-  readonly unlocks: boolean;
   readonly decide: (req: DecisionRequest) => Action;
 }
 
@@ -36,6 +28,7 @@ interface GameResult {
   gameOverWave: number | null;
   won: boolean;
   hull: number;
+  leaks: number;
 }
 
 function nearestPathAngle(world: World, req: DecisionRequest): number {
@@ -57,7 +50,6 @@ function nearestPathAngle(world: World, req: DecisionRequest): number {
 function smartStrategy(world: World, brain: FakeBrain): Strategy {
   const holdAngle = new Map<number, number>();
   return {
-    unlocks: true,
     decide: (req) => {
       if (req.enemies.length === 0) {
         let angle = holdAngle.get(req.turretId);
@@ -82,29 +74,23 @@ function smartStrategy(world: World, brain: FakeBrain): Strategy {
 }
 
 function lazyStrategy(brain: FakeBrain): Strategy {
-  return { unlocks: false, decide: brain.decideFn };
+  return { decide: brain.decideFn };
 }
 
-function wantedUnlock(wave: number, owned: ReadonlySet<UnlockKey>): UnlockKey | null {
-  if (!owned.has("traits") && wave < 6) return "traits";
-  if (!owned.has("radar") && wave >= 10 && wave < 15) return "radar";
-  if (!owned.has("thermal") && wave > 8) return "thermal";
-  return null;
-}
-
-function buildPhase(world: World, strategy: Strategy, spots: readonly { x: number; y: number }[], placed: { n: number }): void {
-  for (;;) {
-    const nextWave = world.wave + 1;
-    if (strategy.unlocks) {
-      const key = wantedUnlock(nextWave, world.unlocks);
-      if (key) {
-        const cost = UNLOCKS.find((u) => u.key === key)?.cost ?? Infinity;
-        if (world.water >= cost) {
-          world.buyUnlock(key);
-          continue;
-        }
-      }
+/** Free spots close to the road, nearest first. */
+function spotsFor(world: World): { x: number; y: number }[] {
+  const spots: { x: number; y: number; d: number }[] = [];
+  for (let x = 40; x < world.map.width - 30; x += 55) {
+    for (let y = 40; y < world.map.height - 30; y += 55) {
+      const d = world.path.distanceTo(x, y);
+      if (d < 110 && world.canPlace("gunner", x, y)) spots.push({ x, y, d });
     }
+  }
+  return spots.sort((a, b) => a.d - b.d);
+}
+
+function buildPhase(world: World, spots: readonly { x: number; y: number }[], placed: { n: number }): void {
+  for (;;) {
     if (placed.n < spots.length) {
       const type = BUILD_ORDER[placed.n % BUILD_ORDER.length];
       const spot = spots[placed.n];
@@ -112,30 +98,54 @@ function buildPhase(world: World, strategy: Strategy, spots: readonly { x: numbe
         placed.n++;
         continue;
       }
+      if (!world.canPlace(type, spot.x, spot.y)) {
+        placed.n++;
+        continue;
+      }
     }
-    let cheapest: { id: number; cost: number } | null = null;
+    let cheapest: { id: number; path: 0 | 1; cost: number } | null = null;
     for (const t of world.turrets) {
-      if (t.level >= 3) continue;
-      const cost = t.def.upgrades[t.level].cost;
-      if (cost <= world.water && (!cheapest || cost < cheapest.cost)) cheapest = { id: t.id, cost };
+      for (const path of [0, 1] as const) {
+        if (tierBlock(t.tiers, path, world.tierUnlocks[t.def.type])) continue;
+        const cost = t.def.paths[path].tiers[t.tiers[path]].cost;
+        if (cost <= world.water && (!cheapest || cost < cheapest.cost)) cheapest = { id: t.id, path, cost };
+      }
     }
     if (!cheapest) return;
-    world.upgradeTurret(cheapest.id);
+    world.upgradeTurret(cheapest.id, cheapest.path);
   }
 }
 
-function playGame(smart: boolean): GameResult {
+/** A player who earned 2 stars on every earlier level and spent them round-robin in the workshop. */
+function workshopFor(level: LevelDef): Progress {
+  let p = emptyProgress();
+  for (const l of LEVELS.slice(0, LEVELS.indexOf(level))) p = { ...p, stars: { ...p.stars, [l.id]: [true, true, false] } };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const type of TURRET_TYPES) {
+      for (const path of [0, 1] as const) {
+        const next = unlockTier(p, type, path);
+        if (next !== p) changed = true;
+        p = next;
+      }
+    }
+  }
+  return p;
+}
+
+function playLevel(level: LevelDef, smart: boolean): GameResult {
   const brain = new FakeBrain();
-  const world = new World(brain);
+  const world = new World(brain, level, unlocksFor(emptyProgress(), level));
+  world.tierUnlocks = tierUnlocks(workshopFor(level));
   const strategy = smart ? smartStrategy(world, brain) : lazyStrategy(brain);
   brain.decideFn = strategy.decide;
-  const spots = SPOTS.filter((s) => world.canPlace("gunner", s.x, s.y));
+  const spots = spotsFor(world);
   const placed = { n: 0 };
   const rows: WaveRow[] = [];
   let gameOverWave: number | null = null;
 
-  for (let wave = 1; wave <= WIN_WAVE; wave++) {
-    buildPhase(world, strategy, spots, placed);
+  for (let wave = 1; wave <= level.waves.length; wave++) {
+    buildPhase(world, spots, placed);
     world.startWave();
     for (let i = 0; i < MAX_WAVE_SECONDS / DT && world.phase === "wave"; i++) world.step();
     rows.push({ wave, hull: world.hull, water: Math.floor(world.water), turrets: world.turrets.length });
@@ -145,7 +155,7 @@ function playGame(smart: boolean): GameResult {
     }
     if (world.phase === "wave") break;
   }
-  return { rows, gameOverWave, won: world.won, hull: world.hull };
+  return { rows, gameOverWave, won: world.won, hull: world.hull, leaks: world.leaks };
 }
 
 function table(title: string, result: GameResult): string {
@@ -154,20 +164,18 @@ function table(title: string, result: GameResult): string {
 }
 
 describe("balance", () => {
-  it("smart bot clears 30 waves but not for free", { timeout: 300000 }, () => {
-    const result = playGame(true);
-    console.log(table("SMART BOT", result));
-    expect(result.won).toBe(true);
-    expect(100 - result.hull).toBeGreaterThanOrEqual(10);
-    const early = result.rows.find((r) => r.wave === 5);
-    expect(100 - (early?.hull ?? 0)).toBeLessThanOrEqual(5);
+  it("smart bot clears every campaign level", { timeout: 300000 }, () => {
+    for (const level of LEVELS) {
+      const result = playLevel(level, true);
+      console.log(table(`SMART · ${level.name}`, result));
+      expect(result.won, level.name).toBe(true);
+    }
   });
 
-  it("lazy bot loses between waves 12 and 22", { timeout: 300000 }, () => {
-    const result = playGame(false);
-    console.log(table("LAZY BOT", result));
-    expect(result.gameOverWave).not.toBeNull();
-    expect(result.gameOverWave).toBeGreaterThanOrEqual(12);
-    expect(result.gameOverWave).toBeLessThanOrEqual(22);
+  it("lazy bot clears the first level but not the whole campaign", { timeout: 300000 }, () => {
+    const results = LEVELS.map((level) => playLevel(level, false));
+    results.forEach((r, i) => console.log(table(`LAZY · ${LEVELS[i].name}`, r)));
+    expect(results[0].won).toBe(true);
+    expect(results.some((r) => !r.won)).toBe(true);
   });
 });

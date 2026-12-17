@@ -53,7 +53,7 @@ export class Shop {
 
   private showTooltip(type: TurretType, card: HTMLElement): void {
     const def = TURRETS[type];
-    const stats = computeStats(def, 0);
+    const stats = computeStats(def, [0, 0]);
     setText(this.tooltipTitle, `${def.name.toUpperCase()} [${HOTKEYS[type]}]`);
     this.tooltipBody.replaceChildren(
       el("div", "tooltip-desc", def.description),

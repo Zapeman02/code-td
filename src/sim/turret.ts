@@ -1,6 +1,5 @@
 import type { Action } from "../brain/brain";
-import type { TurretDef } from "../data/towers";
-import { DEFAULT_WIDTH } from "../data/towers";
+import { DEFAULT_WIDTH, ownedTiers, type AbilityDef, type Tiers, type TurretDef } from "../data/towers";
 import { DEFAULT_CODE } from "../shared/codes";
 import type { Enemy } from "./enemy";
 import { angleDiff, angleTo, distSq, rangeForWidth } from "./geometry";
@@ -13,9 +12,15 @@ export interface TurretStats {
   turnSpeed: number;
   slowDuration: number;
   slowFactor: number;
+  pellets: number;
+  cluster: number;
+  ability: AbilityDef | null;
+  abilityCooldown: number;
 }
 
-export function computeStats(def: TurretDef, level: number): TurretStats {
+const BASE_PELLETS = 5;
+
+export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
   const s: TurretStats = {
     damage: def.damage,
     rangeMul: 1,
@@ -24,8 +29,14 @@ export function computeStats(def: TurretDef, level: number): TurretStats {
     turnSpeed: def.turnSpeed,
     slowDuration: def.slowDuration,
     slowFactor: def.slowFactor,
+    pellets: BASE_PELLETS,
+    cluster: 0,
+    ability: null,
+    abilityCooldown: 0,
   };
-  for (const up of def.upgrades.slice(0, level)) {
+  let abilityCooldownMul = 1;
+  for (const up of ownedTiers(def, tiers)) {
+    if (up.ability) s.ability = up.ability;
     const m = up.mods;
     if (m.damageAdd !== undefined) s.damage += m.damageAdd;
     if (m.rangeMul !== undefined) s.rangeMul *= m.rangeMul;
@@ -34,17 +45,21 @@ export function computeStats(def: TurretDef, level: number): TurretStats {
     if (m.turnMul !== undefined) s.turnSpeed *= m.turnMul;
     if (m.slowDurationMul !== undefined) s.slowDuration *= m.slowDurationMul;
     if (m.slowFactor !== undefined) s.slowFactor = m.slowFactor;
+    if (m.pelletsAdd !== undefined) s.pellets += m.pelletsAdd;
+    if (m.clusterAdd !== undefined) s.cluster += m.clusterAdd;
+    if (m.abilityCooldownMul !== undefined) abilityCooldownMul *= m.abilityCooldownMul;
   }
+  if (s.ability) s.abilityCooldown = s.ability.cooldown * abilityCooldownMul;
   return s;
 }
 
-export type TurretAction = Action | { kind: "none" };
+export type TurretAction = Exclude<Action, { kind: "default" }> | { kind: "none" };
 
 export class Turret {
   angle = 0;
   width = DEFAULT_WIDTH;
   heat = 0;
-  level = 0;
+  tiers: [number, number] = [0, 0];
   cpuLevel = 0;
   coolLevel = 0;
   totalSpent: number;
@@ -66,10 +81,23 @@ export class Turret {
   visible: Enemy[] = [];
   lastDecision = "";
   lastOps = 0;
+  abilityLeft = 0;
+  /** Damage dealt this wave, for the panel's DPS. */
+  damageDealt = 0;
 
-  constructor(readonly id: number, readonly def: TurretDef, readonly x: number, readonly y: number) {
+  constructor(readonly id: number, readonly def: TurretDef, public x: number, public y: number) {
     this.totalSpent = def.cost;
-    this.stats = computeStats(def, 0);
+    this.stats = computeStats(def, this.tiers);
+  }
+
+  /** Sum of tiers on both paths (turret.level in Python). */
+  get level(): number {
+    return this.tiers[0] + this.tiers[1];
+  }
+
+  setTiers(tiers: Tiers): void {
+    this.tiers = [tiers[0], tiers[1]];
+    this.stats = computeStats(this.def, this.tiers);
   }
 
   get range(): number {
@@ -104,6 +132,7 @@ export class Turret {
     this.stallLeft = 0;
     this.overheatLeft = 0;
     this.firedThisAction = false;
+    this.abilityLeft = 0;
     this.prevVisible.clear();
     this.visible.length = 0;
   }

@@ -1,17 +1,9 @@
-import type { Action, Brain, DecisionRequest, LogLine, ValidationError } from "../brain/brain";
+import type { Action, Brain, DecisionEnemy, DecisionRequest, LogLine, ValidationError } from "../brain/brain";
 import { AMMO } from "../data/ammo";
-import {
-  AUTO_START_DELAY,
-  DEPLOY_COST_PER_LINE,
-  SELL_RATIO,
-  START_HULL,
-  START_WATER,
-  WAVE_BONUS_BASE,
-  WIN_WAVE,
-} from "../data/economy";
+import { AUTO_START_DELAY, DEPLOY_COST_PER_LINE, MOVE_COST_RATIO, SELL_RATIO, WAVE_BONUS_BASE } from "../data/economy";
 import { ENEMIES, MAX_LEAK_DAMAGE, SPLIT_CHILD, SPLIT_OFFSETS } from "../data/enemies";
+import { ENDLESS, type LevelDef } from "../data/levels";
 import { MAPS, type MapDef } from "../data/maps";
-import { ROUNDS } from "../data/rounds";
 import {
   AIM_TOLERANCE_DEG,
   COOLING_LEVELS,
@@ -29,9 +21,12 @@ import {
   TURRETS,
   TURRET_RADIUS,
   DEFAULT_WIDTH,
+  MAX_TIER,
+  tierBlock,
+  type AbilityDef,
+  type Tiers,
 } from "../data/towers";
-import { UNLOCKS } from "../data/unlocks";
-import { DEFAULT_CODE, type Ammo, type EnemyType, type TurretType, type UnlockKey } from "../shared/codes";
+import { DEFAULT_CODE, TURRET_TYPES, type Ammo, type EnemyType, type TurretType, type UnlockKey } from "../shared/codes";
 import { DT } from "./constants";
 import { damageMultiplier } from "./damage";
 import { Enemy, updateEnemy } from "./enemy";
@@ -40,10 +35,18 @@ import { angleDiff, angleTo, clamp, distSq, normAngle, rotateToward } from "./ge
 import { Path } from "./path";
 import type { Projectile } from "./projectile";
 import { StressSpawner, WaveSpawner, type Spawner } from "./spawner";
-import { Turret, computeStats } from "./turret";
+import { Turret } from "./turret";
 
 export type Phase = "build" | "wave" | "gameover";
-export type GameEvent = { type: "waveStart" | "waveEnd" | "gameOver" | "win"; wave: number };
+export interface LevelResult {
+  levelId: string;
+  /** cleared, no leaks, compact code */
+  stars: [boolean, boolean, boolean];
+  leaks: number;
+  codeLines: number;
+  maxCodeLines: number;
+}
+export type GameEvent = { type: "waveStart" | "waveEnd" | "gameOver"; wave: number } | { type: "win"; wave: number; result: LevelResult };
 export type EffectKind = "tracer" | "explosion" | "impact" | "muzzle";
 export interface Effect {
   kind: EffectKind;
@@ -58,6 +61,19 @@ export interface CommandResult {
 }
 
 const HITSCAN_POINT_RADIUS = 12;
+/** Shotgun pellets go to enemies within this distance of the chosen target. */
+const SHOTGUN_SPREAD = 70;
+/** Seconds before asking a hook again after it held the ability. */
+const HOOK_HOLD_RETRY = 0.5;
+const BOMBLET_DISTANCE = 35;
+const BOMBLET_SPLASH = 22;
+const BOMBLET_DAMAGE_MUL = 0.5;
+const BOMBLET_SPEED = 200;
+
+export const moveCost = (type: TurretType): number => Math.round(TURRETS[type].cost * MOVE_COST_RATIO);
+
+const ALL_TIERS = (): Record<TurretType, Tiers> =>
+  Object.fromEntries(TURRET_TYPES.map((t) => [t, [MAX_TIER, MAX_TIER] as const])) as Record<TurretType, Tiers>;
 
 function compactAlive(items: { alive: boolean }[]): void {
   let n = 0;
@@ -75,17 +91,23 @@ const OK: CommandResult = { ok: true };
 const fail = (error: string): CommandResult => ({ ok: false, error });
 
 export class World {
+  readonly level: LevelDef;
   readonly map: MapDef;
   readonly path: Path;
-  water = START_WATER;
-  hull = START_HULL;
+  water: number;
+  hull: number;
+  leaks = 0;
   wave = 0;
   phase: Phase = "build";
   time = 0;
   autoStart = false;
   won = false;
   stress = false;
-  unlocks = new Set<UnlockKey>();
+  readonly unlocks: ReadonlySet<UnlockKey>;
+  /** Code new turrets of a type start with (carried over from earlier levels). */
+  starterCode: Partial<Record<TurretType, string>> = {};
+  /** Highest tier per path that may be bought, from stars spent in the workshop. */
+  tierUnlocks: Record<TurretType, Tiers> = ALL_TIERS();
   turrets: Turret[] = [];
   enemies: Enemy[] = [];
   projectiles: Projectile[] = [];
@@ -94,6 +116,9 @@ export class World {
   events: GameEvent[] = [];
   errorPause: ErrorPause | null = null;
 
+  private waveStartTime = 0;
+  /** Enemies each hook request was given, to resolve the hook's answer. */
+  private readonly hookEnemies = new Map<number, Enemy[]>();
   private nextEnemyId = 1;
   private nextTurretId = 1;
   private spawner: Spawner | null = null;
@@ -102,10 +127,18 @@ export class World {
   private enemiesDirty = false;
   private projectilesDirty = false;
 
-  constructor(private readonly brain: Brain, map: MapDef = MAPS[0]) {
-    this.map = map;
-    this.path = new Path(map.path);
-    brain.setPath(map.path);
+  constructor(
+    private readonly brain: Brain,
+    level: LevelDef = ENDLESS,
+    unlocks: Iterable<UnlockKey> = [],
+  ) {
+    this.level = level;
+    this.map = MAPS[level.mapIndex];
+    this.path = new Path(this.map.path);
+    this.water = level.startWater;
+    this.hull = level.startHull;
+    this.unlocks = new Set(unlocks);
+    brain.setPath(this.map.path);
     brain.setUnlocks(this.unlocks);
   }
 
@@ -113,12 +146,12 @@ export class World {
     return this.turrets.find((t) => t.id === id);
   }
 
-  canPlace(_type: TurretType, x: number, y: number): boolean {
+  canPlace(_type: TurretType, x: number, y: number, ignoreId = -1): boolean {
     if (this.phase === "gameover") return false;
     const r = TURRET_RADIUS;
     if (x < r || x > this.map.width - r || y < r || y > this.map.height - r) return false;
     if (this.path.distanceTo(x, y) < this.map.pathWidth / 2 + r) return false;
-    return this.turrets.every((t) => distSq(t.x, t.y, x, y) >= 4 * r * r);
+    return this.turrets.every((t) => t.id === ignoreId || distSq(t.x, t.y, x, y) >= 4 * r * r);
   }
 
   placeTurret(type: TurretType, x: number, y: number): CommandResult & { turretId?: number } {
@@ -128,19 +161,20 @@ export class World {
     const turret = new Turret(this.nextTurretId++, def, x, y);
     this.water -= def.cost;
     this.turrets.push(turret);
-    this.brain.install(turret.id, DEFAULT_CODE, CPU_LEVELS[0].budget);
+    const starter = this.starterCode[type];
+    turret.code = starter && this.brain.install(turret.id, starter, CPU_LEVELS[0].budget).length === 0 ? starter : DEFAULT_CODE;
+    if (turret.code === DEFAULT_CODE) this.brain.install(turret.id, DEFAULT_CODE, CPU_LEVELS[0].budget);
     return { ok: true, turretId: turret.id };
   }
 
-  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; level: number; cpuLevel: number; coolLevel?: number; code: string; totalSpent: number }): void {
+  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; tiers: Tiers; cpuLevel: number; coolLevel?: number; code: string; totalSpent: number }): void {
     const t = new Turret(saved.id, TURRETS[saved.type], saved.x, saved.y);
     t.angle = saved.angle;
-    t.level = saved.level;
+    t.setTiers(saved.tiers);
     t.cpuLevel = saved.cpuLevel;
     t.coolLevel = saved.coolLevel ?? 0;
     t.totalSpent = saved.totalSpent;
     t.code = saved.code;
-    t.stats = computeStats(t.def, t.level);
     this.turrets.push(t);
     this.nextTurretId = Math.max(this.nextTurretId, saved.id + 1);
     const errors = this.brain.install(t.id, t.code, CPU_LEVELS[t.cpuLevel].budget);
@@ -150,17 +184,38 @@ export class World {
     }
   }
 
-  upgradeTurret(id: number): CommandResult {
+  moveTurret(id: number, x: number, y: number): CommandResult {
     const t = this.getTurret(id);
     if (!t) return fail("No such turret");
-    if (t.level >= 3) return fail("Max level");
-    const cost = t.def.upgrades[t.level].cost;
+    if (!this.canPlace(t.def.type, x, y, id)) return fail("Can't build here");
+    const cost = moveCost(t.def.type);
     if (this.water < cost) return fail("Not enough water");
     this.water -= cost;
-    t.level++;
-    t.totalSpent += cost;
-    t.stats = computeStats(t.def, t.level);
+    t.x = x;
+    t.y = y;
+    t.clearStall();
+    t.prevVisible.clear();
     return OK;
+  }
+
+  upgradeTurret(id: number, path: 0 | 1): CommandResult {
+    const t = this.getTurret(id);
+    if (!t) return fail("No such turret");
+    const block = tierBlock(t.tiers, path, this.tierUnlocks[t.def.type]);
+    if (block) return fail(block);
+    const cost = t.def.paths[path].tiers[t.tiers[path]].cost;
+    if (this.water < cost) return fail("Not enough water");
+    this.water -= cost;
+    t.totalSpent += cost;
+    const tiers: [number, number] = [t.tiers[0], t.tiers[1]];
+    tiers[path]++;
+    t.setTiers(tiers);
+    return OK;
+  }
+
+  /** Seconds of the current wave so far (the last wave's length between waves). */
+  get waveElapsed(): number {
+    return this.time - this.waveStartTime;
   }
 
   upgradeCpu(id: number): CommandResult {
@@ -194,17 +249,6 @@ export class World {
     this.water += Math.floor(t.totalSpent * SELL_RATIO);
     this.turrets = this.turrets.filter((x) => x !== t);
     this.brain.remove(id);
-    return OK;
-  }
-
-  buyUnlock(key: UnlockKey): CommandResult {
-    if (this.unlocks.has(key)) return fail("Already unlocked");
-    const def = UNLOCKS.find((u) => u.key === key);
-    if (!def) return fail("Unknown unlock");
-    if (this.water < def.cost) return fail("Not enough water");
-    this.water -= def.cost;
-    this.unlocks.add(key);
-    this.brain.setUnlocks(this.unlocks);
     return OK;
   }
 
@@ -267,16 +311,22 @@ export class World {
   startWave(): CommandResult {
     if (this.phase === "gameover") return fail("Game over");
     if (this.phase !== "build") return fail("Wave already running");
+    if (this.won) return fail("Level cleared");
     this.wave++;
-    if (this.wave <= WIN_WAVE) {
-      this.spawner = new WaveSpawner(ROUNDS[this.wave - 1], 1);
+    const waves = this.level.waves;
+    if (this.wave <= waves.length) {
+      this.spawner = new WaveSpawner(waves[this.wave - 1], 1);
     } else {
-      const fp = freeplayWave(this.wave);
+      const fp = freeplayWave(this.wave, waves.length);
       this.spawner = new WaveSpawner(fp.groups, fp.hpMul);
     }
     this.phase = "wave";
     this.autoStartLeft = -1;
-    for (const t of this.turrets) t.resetForBuild();
+    this.waveStartTime = this.time;
+    for (const t of this.turrets) {
+      t.resetForBuild();
+      t.damageDealt = 0;
+    }
     this.events.push({ type: "waveStart", wave: this.wave });
     return OK;
   }
@@ -312,7 +362,10 @@ export class World {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (updateEnemy(e, this.path, this.time, DT) === "leaked") {
-        if (!this.stress) this.hull -= Math.min(Math.ceil(e.hp), MAX_LEAK_DAMAGE);
+        if (!this.stress) {
+          this.hull -= Math.min(Math.ceil(e.hp), MAX_LEAK_DAMAGE);
+          this.leaks++;
+        }
         e.alive = false;
         this.enemiesDirty = true;
       }
@@ -361,18 +414,37 @@ export class World {
     for (const t of this.turrets) t.resetForBuild();
     this.installQueued();
     this.events.push({ type: "waveEnd", wave: this.wave });
-    if (this.wave === WIN_WAVE && !this.won) {
+    if (!this.level.endless && this.wave === this.level.waves.length) {
       this.won = true;
-      this.events.push({ type: "win", wave: this.wave });
+      this.events.push({ type: "win", wave: this.wave, result: this.result() });
     } else if (this.autoStart) {
       this.autoStartLeft = AUTO_START_DELAY;
     }
+  }
+
+  /** Lines of the longest deployed script; variants of a script don't add up. */
+  codeLines(): number {
+    let lines = 0;
+    for (const code of new Set(this.turrets.map((t) => t.code))) lines = Math.max(lines, this.brain.validate(code).lines);
+    return lines;
+  }
+
+  private result(): LevelResult {
+    const codeLines = this.codeLines();
+    return {
+      levelId: this.level.id,
+      stars: [true, this.leaks === 0, codeLines <= this.level.maxCodeLines],
+      leaks: this.leaks,
+      codeLines,
+      maxCodeLines: this.level.maxCodeLines,
+    };
   }
 
   private updateTurret(t: Turret): void {
     const waiting = t.action.kind === "wait" && t.overheatLeft <= 0;
     t.heat = Math.max(0, t.heat - COOLING_LEVELS[t.coolLevel].rate * (waiting ? WAIT_COOL_MUL : 1) * DT);
     t.cooldownLeft = Math.max(0, t.cooldownLeft - DT);
+    t.abilityLeft = Math.max(0, t.abilityLeft - DT);
     t.sinceDecision += DT;
     if (t.overheatLeft > 0) {
       t.overheatLeft -= DT;
@@ -487,13 +559,13 @@ export class World {
       case "hitscan":
         this.effects.push({ kind: "tracer", x1: t.x, y1: t.y, x2: ax, y2: ay });
         if (target) {
-          this.hitEnemy(target, s.damage, ammo, s.slowFactor, s.slowDuration);
+          this.hitEnemy(target, s.damage, ammo, s.slowFactor, s.slowDuration, t);
         } else {
           const r = HITSCAN_POINT_RADIUS;
           const count = this.enemies.length;
           for (let i = 0; i < count; i++) {
             const e = this.enemies[i];
-            if (e.alive && distSq(e.x, e.y, ax, ay) <= r * r) this.hitEnemy(e, s.damage, ammo, s.slowFactor, s.slowDuration);
+            if (e.alive && distSq(e.x, e.y, ax, ay) <= r * r) this.hitEnemy(e, s.damage, ammo, s.slowFactor, s.slowDuration, t);
           }
         }
         break;
@@ -513,25 +585,87 @@ export class World {
           slowFactor: s.slowFactor,
           slowDuration: s.slowDuration,
           alive: true,
+          cluster: 0,
+          owner: t,
         });
         break;
       case "shell":
-        this.projectiles.push({
-          kind: "shell",
-          x: t.x,
-          y: t.y,
-          tx: ax,
-          ty: ay,
-          targetId: -1,
-          speed: def.projectileSpeed,
-          damage: s.damage,
-          ammo,
-          splashRadius: (AMMO[ammo].splashRadius || def.splashRadius) * (s.splashRadius / def.splashRadius),
-          slowFactor: s.slowFactor,
-          slowDuration: s.slowDuration,
-          alive: true,
-        });
+        this.fireShell(t, ax, ay, ammo);
         break;
+    }
+  }
+
+  private fireShell(t: Turret, x: number, y: number, ammo: Ammo): void {
+    const def = t.def;
+    const s = t.stats;
+    this.projectiles.push({
+      kind: "shell",
+      x: t.x,
+      y: t.y,
+      tx: x,
+      ty: y,
+      targetId: -1,
+      speed: def.projectileSpeed,
+      damage: s.damage,
+      ammo,
+      splashRadius: (AMMO[ammo].splashRadius || def.splashRadius) * (s.splashRadius / def.splashRadius),
+      slowFactor: s.slowFactor,
+      slowDuration: s.slowDuration,
+      alive: true,
+      cluster: s.cluster,
+      owner: t,
+    });
+  }
+
+  private dropBomblets(p: Projectile): void {
+    for (let i = 0; i < p.cluster; i++) {
+      const a = (i / p.cluster) * Math.PI * 2;
+      this.projectiles.push({
+        ...p,
+        tx: p.tx + Math.cos(a) * BOMBLET_DISTANCE,
+        ty: p.ty + Math.sin(a) * BOMBLET_DISTANCE,
+        x: p.tx,
+        y: p.ty,
+        speed: BOMBLET_SPEED,
+        damage: p.damage * BOMBLET_DAMAGE_MUL,
+        splashRadius: BOMBLET_SPLASH,
+        alive: true,
+        cluster: 0,
+      });
+    }
+  }
+
+  private useAbility(t: Turret, ability: AbilityDef, x: number, y: number, target: Enemy | null): void {
+    t.abilityLeft = t.stats.abilityCooldown;
+    this.effects.push({ kind: "muzzle", x1: t.x, y1: t.y, x2: x, y2: y });
+    if (ability.id === "mortar") {
+      this.fireShell(t, clamp(x, 0, this.map.width), clamp(y, 0, this.map.height), "normal");
+      return;
+    }
+    const near = t.visible
+      .filter((e) => e.alive && distSq(e.x, e.y, x, y) <= SHOTGUN_SPREAD * SHOTGUN_SPREAD)
+      .sort((a, b) => distSq(a.x, a.y, x, y) - distSq(b.x, b.y, x, y));
+    if (target && !near.includes(target)) near.unshift(target);
+    const s = t.stats;
+    for (let i = 0; i < s.pellets; i++) {
+      const e = near.length > 0 ? near[i % near.length] : null;
+      this.projectiles.push({
+        kind: "bullet",
+        x: t.x,
+        y: t.y,
+        tx: e?.x ?? x,
+        ty: e?.y ?? y,
+        targetId: e?.id ?? -1,
+        speed: t.def.projectileSpeed,
+        damage: s.damage,
+        ammo: "normal",
+        splashRadius: 0,
+        slowFactor: s.slowFactor,
+        slowDuration: s.slowDuration,
+        alive: true,
+        cluster: 0,
+        owner: t,
+      });
     }
   }
 
@@ -561,16 +695,17 @@ export class World {
         const e = this.enemies[i];
         if (!e.alive) continue;
         const reach = p.splashRadius + e.def.radius;
-        if (distSq(e.x, e.y, p.tx, p.ty) <= reach * reach) this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration);
+        if (distSq(e.x, e.y, p.tx, p.ty) <= reach * reach) this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
       }
       this.effects.push({ kind: "explosion", x1: p.tx, y1: p.ty, x2: p.splashRadius, y2: 0 });
+      if (p.cluster > 0) this.dropBomblets(p);
     } else if (target?.alive) {
-      this.hitEnemy(target, p.damage, p.ammo, p.slowFactor, p.slowDuration);
+      this.hitEnemy(target, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
       this.effects.push({ kind: "impact", x1: p.tx, y1: p.ty, x2: p.tx, y2: p.ty });
     }
   }
 
-  private hitEnemy(e: Enemy, damage: number, ammo: Ammo, slowFactor: number, slowDuration: number): void {
+  private hitEnemy(e: Enemy, damage: number, ammo: Ammo, slowFactor: number, slowDuration: number, owner: Turret | null): void {
     const freeze = AMMO[ammo].freezeDuration;
     if (freeze > 0) {
       e.frozenLeft = Math.max(e.frozenLeft, freeze);
@@ -583,7 +718,9 @@ export class World {
       e.lastDamageTime = this.time;
       return;
     }
-    e.hp -= damage * damageMultiplier(e, ammo);
+    const dealt = damage * damageMultiplier(e, ammo);
+    if (owner) owner.damageDealt += Math.min(Math.max(e.hp, 0), dealt);
+    e.hp -= dealt;
     e.lastDamageTime = this.time;
     if (e.hp <= 0 && e.alive) this.kill(e);
   }
@@ -597,12 +734,23 @@ export class World {
     }
   }
 
-  private runDecisions(): void {
-    const ready = this.turrets.filter(
-      (t) => t.needsDecision && t.sinceDecision >= MIN_DECISION_INTERVAL && t.stallLeft <= 0 && t.overheatLeft <= 0,
-    );
-    if (ready.length === 0) return;
-    const requests: DecisionRequest[] = ready.map((t) => ({
+  private decisionEnemy(e: Enemy, t: Turret): DecisionEnemy {
+    return {
+      id: e.id,
+      hp: e.hp,
+      maxHp: e.maxHp,
+      traits: e.traitMask(),
+      progress: e.dist / this.path.length,
+      speed: e.speedNow,
+      distance: Math.hypot(e.x - t.x, e.y - t.y),
+      pathDist: e.dist,
+      x: e.x,
+      y: e.y,
+    };
+  }
+
+  private request(t: Turret, enemies: Enemy[], hook: AbilityDef | null): DecisionRequest {
+    return {
       turretId: t.id,
       type: t.def.type,
       x: t.x,
@@ -610,34 +758,88 @@ export class World {
       angle: t.angle,
       heat: t.heat,
       cooling: COOLING_LEVELS[t.coolLevel].rate,
-      level: t.level,
-      enemies: t.visible
-        .filter((e) => e.alive)
-        .sort((a, b) => b.dist - a.dist)
-        .map((e) => ({
-          id: e.id,
-          hp: e.hp,
-          maxHp: e.maxHp,
-          traits: e.traitMask(),
-          progress: e.dist / this.path.length,
-          speed: e.speedNow,
-          distance: Math.hypot(e.x - t.x, e.y - t.y),
-          pathDist: e.dist,
-          x: e.x,
-          y: e.y,
-        })),
-    }));
+      tiers: t.tiers,
+      hook: hook?.id ?? null,
+      enemies: enemies.map((e) => this.decisionEnemy(e, t)),
+    };
+  }
+
+  /** Enemies an ability hook may target, first = furthest along the road. */
+  private abilityTargets(t: Turret, ability: AbilityDef): Enemy[] {
+    const radar = this.unlocks.has("radar");
+    const pool = ability.global ? this.enemies.filter((e) => e.alive && (radar || !e.has("camo"))) : t.visible.filter((e) => e.alive);
+    return pool.sort((a, b) => b.dist - a.dist);
+  }
+
+  private runDecisions(): void {
+    const working = (t: Turret): boolean => t.stallLeft <= 0 && t.overheatLeft <= 0;
+    const requests: DecisionRequest[] = [];
+    this.hookEnemies.clear();
+    for (const t of this.turrets) {
+      const ability = t.stats.ability;
+      if (!ability || t.abilityLeft > 0 || !working(t)) continue;
+      const targets = this.abilityTargets(t, ability);
+      if (targets.length === 0) continue;
+      this.hookEnemies.set(t.id, targets);
+      requests.push(this.request(t, targets, ability));
+    }
+    for (const t of this.turrets) {
+      if (t.needsDecision && t.sinceDecision >= MIN_DECISION_INTERVAL && working(t)) {
+        requests.push(this.request(t, t.visible.filter((e) => e.alive).sort((a, b) => b.dist - a.dist), null));
+      }
+    }
+    if (requests.length === 0) return;
     const result = this.brain.decide(requests);
     this.logs.push(...result.logs);
     for (const l of result.logs) if (l.level === "error") this.pauseOnError(l.turretId, l.text);
     for (const d of result.decisions) {
       const t = this.getTurret(d.turretId);
       if (!t) continue;
+      if (d.hook) {
+        this.applyHook(t, d.action);
+        continue;
+      }
       t.needsDecision = false;
       t.sinceDecision = 0;
       t.firedThisAction = false;
       t.lastOps = d.ops;
       this.applyAction(t, d.action);
+    }
+  }
+
+  private applyHook(t: Turret, a: Action): void {
+    const ability = t.stats.ability;
+    const targets = this.hookEnemies.get(t.id) ?? [];
+    if (!ability) return;
+    switch (a.kind) {
+      case "default": {
+        const e = targets.find((x) => x.alive);
+        if (e) this.useAbility(t, ability, e.x, e.y, e);
+        return;
+      }
+      case "fire": {
+        if ("enemyId" in a.target) {
+          const id = a.target.enemyId;
+          const e = targets.find((x) => x.id === id && x.alive);
+          if (!e) {
+            this.stallWithError(t, `Target #${id} is not visible`);
+            t.abilityLeft = ERROR_STALL;
+            return;
+          }
+          this.useAbility(t, ability, e.x, e.y, e);
+        } else if (Number.isFinite(a.target.x) && Number.isFinite(a.target.y)) {
+          this.useAbility(t, ability, a.target.x, a.target.y, null);
+        } else {
+          this.stallWithError(t, "Invalid target point");
+          t.abilityLeft = ERROR_STALL;
+        }
+        return;
+      }
+      case "error":
+        t.abilityLeft = ERROR_STALL;
+        return;
+      default:
+        t.abilityLeft = HOOK_HOLD_RETRY;
     }
   }
 
@@ -709,8 +911,10 @@ export class World {
               : `scan sweep ${Math.round(left)}°-${Math.round(right)}° w${width}`;
         return;
       }
-      case "error": {
-        t.stallLeft = clamp(Number.isFinite(a.stall) ? a.stall : ERROR_STALL, 0.1, 5);
+      case "error":
+      case "default": {
+        const stall = a.kind === "error" && Number.isFinite(a.stall) ? a.stall : ERROR_STALL;
+        t.stallLeft = clamp(stall, 0.1, 5);
         t.action = { kind: "error", stall: t.stallLeft };
         t.lastDecision = "error";
         return;

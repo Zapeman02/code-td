@@ -10,6 +10,7 @@ import {
 } from "../data/apiDocs";
 import { AMMO } from "../data/ammo";
 import { TURRETS } from "../data/towers";
+import { levelIntroducing } from "../data/levels";
 import { UNLOCKS } from "../data/unlocks";
 import { AMMO_TYPES, TURRET_TYPES, type UnlockKey } from "../shared/codes";
 import { ApiDiagram } from "./apiDiagram";
@@ -19,7 +20,6 @@ import { padlockIcon } from "./svg";
 
 export interface ManualHooks {
   close(): void;
-  openMarket(): void;
   canInsert(): boolean;
   insert(code: string): void;
 }
@@ -117,8 +117,7 @@ export class ApiManual {
       if (!locked || !def) continue;
       slot.append(
         padlockIcon(14),
-        el("span", "lock-text", `LOCKED · ${def.name.toUpperCase()} · ${def.cost} WATER`),
-        button("BLACK MARKET", `manual-market-${id}`, () => this.hooks.openMarket(), "btn small"),
+        el("span", "lock-text", `LOCKED · ${def.name.toUpperCase()} · UNLOCKS IN ${(levelIntroducing(def.key)?.name ?? "A LATER LEVEL").toUpperCase()}`),
       );
     }
     for (const c of this.chips) {

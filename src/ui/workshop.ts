@@ -1,0 +1,85 @@
+import { TURRETS, type UpgradeTier } from "../data/towers";
+import { starsAvailable, tierLock, type Progress } from "../save/progress";
+import { TURRET_TYPES, type TurretType } from "../shared/codes";
+import { button, el } from "./dom";
+import { padlockIcon } from "./svg";
+
+export interface WorkshopActions {
+  unlock(type: TurretType, path: 0 | 1): void;
+  back(): void;
+}
+
+/** Spend stars on upgrade tiers: one tree per turret, two paths of three tiers. */
+export class Workshop {
+  private readonly root = el("div", "screen workshop hidden");
+  private readonly stars = el("div", "world-total");
+  private readonly grid = el("div", "ws-grid");
+
+  constructor(stage: HTMLElement, private readonly actions: WorkshopActions) {
+    this.root.dataset.testid = "workshop";
+    const head = el("div", "world-head");
+    const title = el("div", "world-title");
+    title.append(el("small", undefined, "SPEND STARS ON UPGRADES"), el("div", undefined, "WORKSHOP"));
+    const right = el("div", "world-head-right");
+    right.append(this.stars, button("WORLD MAP", "btn-workshop-back", () => this.actions.back()));
+    head.append(title, right);
+    const hint = el("div", "ws-hint", "Unlocked tiers can be bought with water on any turret in a level. Only one path per turret can reach tier 3.");
+    this.root.append(head, this.grid, hint);
+    stage.append(this.root);
+  }
+
+  isOpen(): boolean {
+    return !this.root.classList.contains("hidden");
+  }
+
+  open(progress: Progress): void {
+    this.render(progress);
+    this.root.classList.remove("hidden");
+  }
+
+  close(): void {
+    this.root.classList.add("hidden");
+  }
+
+  render(p: Progress): void {
+    this.stars.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${starsAvailable(p)} AVAILABLE`));
+    this.stars.dataset.testid = "workshop-stars";
+    this.grid.replaceChildren(...TURRET_TYPES.map((type) => this.tree(p, type)));
+  }
+
+  private tree(p: Progress, type: TurretType): HTMLElement {
+    const def = TURRETS[type];
+    const box = el("div", "plate ws-tree");
+    box.append(el("div", "ws-turret", def.name.toUpperCase()));
+    const paths = el("div", "ws-paths");
+    for (const path of [0, 1] as const) {
+      const col = el("div", "ws-path");
+      col.append(el("div", "path-name", def.paths[path].name.toUpperCase()));
+      def.paths[path].tiers.forEach((tier, i) => col.append(this.node(p, type, path, i, tier)));
+      paths.append(col);
+    }
+    box.append(paths);
+    return box;
+  }
+
+  private node(p: Progress, type: TurretType, path: 0 | 1, index: number, tier: UpgradeTier): HTMLElement {
+    const lock = tierLock(p, type, path, index);
+    const state = lock === "Unlocked" ? "owned" : lock === null ? "ready" : "locked";
+    const node = button("", `ws-${type}-${path}-${index}`, () => this.actions.unlock(type, path), `ws-node ${state}`);
+    node.disabled = state !== "ready";
+    const head = el("div", "ws-node-head");
+    head.append(el("span", "tier-name", `${index + 1} · ${tier.name.toUpperCase()}`));
+    const cost = el("span", "ws-cost");
+    if (state === "owned") cost.textContent = "✓";
+    else cost.append(el("span", "star on", "★"), document.createTextNode(String(tier.stars)));
+    head.append(cost);
+    node.append(head, el("span", "tier-desc", tier.description));
+    if (state === "locked" && lock) {
+      const reason = el("span", "ws-reason");
+      reason.append(padlockIcon(11), document.createTextNode(` ${lock.toUpperCase()}`));
+      node.append(reason);
+    }
+    if (state === "ready") node.title = `Unlock for ${tier.stars} stars`;
+    return node;
+  }
+}

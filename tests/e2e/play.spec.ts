@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { startFirstLevel } from "./helpers";
 
 test("place turrets, run wave 1, earn water", async ({ page }) => {
   test.setTimeout(150000);
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden({ timeout: 45000 });
-  await page.getByTestId("btn-new").click();
+  await startFirstLevel(page);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
   const canvas = page.locator("#game");

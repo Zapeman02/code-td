@@ -33,8 +33,8 @@ const MUZZLE_OFFSET = 34;
 
 const ghostView: TurretView = {
   id: -1, type: "gunner", x: 0, y: 0, angle: 0, width: DEFAULT_WIDTH, range: 0,
-  heat: 0, level: 0, cpuLevel: 0, cpuBudget: 0, coolLevel: 0, state: "idle",
-  lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0, queued: false,
+  heat: 0, tiers: [0, 0], cpuLevel: 0, cpuBudget: 0, coolLevel: 0, state: "idle",
+  lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0, queued: false, dps: 0, abilityReady: false,
 };
 
 export class Renderer {
@@ -42,7 +42,7 @@ export class Renderer {
   private background: HTMLCanvasElement;
   private dpr: number;
   private readonly canvas: HTMLCanvasElement;
-  private readonly map: MapDef;
+  private map: MapDef;
   private readonly width: number;
   private readonly height: number;
   private readonly fxData = new Float32Array(MAX_EFFECTS * EFFECT_STRIDE);
@@ -65,6 +65,12 @@ export class Renderer {
     setSpriteScale(this.dpr);
     warmSprites();
     this.background = renderBackground(map);
+  }
+
+  setMap(map: MapDef): void {
+    if (map === this.map) return;
+    this.map = map;
+    this.background = renderBackground(map, this.dpr);
   }
 
   setPixelScale(scale: number): void {

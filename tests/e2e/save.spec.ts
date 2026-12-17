@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startFirstLevel } from "./helpers";
 
 const CODE = 'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan(Scan.hold, angle=0, width=60)\n';
 
@@ -8,7 +9,7 @@ test("save survives reload", async ({ page }) => {
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
   await expect(page.getByTestId("menu")).toBeVisible();
   await expect(page.getByTestId("btn-continue")).toHaveCount(0);
-  await page.getByTestId("btn-new").click();
+  await startFirstLevel(page);
   await expect(page.getByTestId("menu")).toBeHidden();
 
   await page.getByTestId("card-gunner").click();
@@ -27,7 +28,7 @@ test("save survives reload", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
-  await expect(page.getByTestId("btn-continue")).toContainText("CONTINUE · WAVE 1");
+  await expect(page.getByTestId("btn-continue")).toContainText("CONTINUE · FIRST LIGHT · WAVE 1");
   await page.getByTestId("btn-continue").click();
   await expect(page.getByTestId("hud-water")).toHaveText(before ?? "");
 

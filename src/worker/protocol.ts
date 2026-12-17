@@ -1,6 +1,7 @@
 import type { LogLine, ValidationError } from "../brain/brain";
 import type { ErrorPause, GameEvent, Phase } from "../sim/world";
 import type { SaveState } from "../sim/save";
+import type { Tiers } from "../data/towers";
 import type { TurretType, UnlockKey } from "../shared/codes";
 
 export type Speed = 1 | 2 | 3;
@@ -9,31 +10,42 @@ export type ToWorker =
   | { type: "init"; watchdog: SharedArrayBuffer | null }
   | { type: "frame"; dt: number }
   | { type: "place"; turretType: TurretType; x: number; y: number }
-  | { type: "upgrade"; id: number }
+  | { type: "upgrade"; id: number; path: 0 | 1 }
+  | { type: "move"; id: number; x: number; y: number }
   | { type: "upgradeCpu"; id: number }
   | { type: "upgradeCooling"; id: number }
   | { type: "sell"; id: number }
   | { type: "startWave" }
   | { type: "resume" }
   | { type: "stress" }
-  | { type: "newGame" }
-  | { type: "load"; state: SaveState }
+  | { type: "startLevel"; levelId: string; setup: LevelSetup }
+  | { type: "load"; state: SaveState; setup: LevelSetup }
   | { type: "setSpeed"; speed: Speed }
   | { type: "setAutoStart"; on: boolean }
-  | { type: "buyUnlock"; key: UnlockKey }
   | { type: "validate"; reqId: number; source: string }
   | { type: "deploy"; reqId: number; id: number; source: string }
   | { type: "getCode"; reqId: number; id: number };
+
+export interface LevelSetup {
+  unlocks: UnlockKey[];
+  starterCode: Partial<Record<TurretType, string>>;
+  /** Highest buyable tier per path, from the workshop. */
+  tierUnlocks: Record<TurretType, Tiers>;
+}
 
 export type TurretState = "idle" | "scan" | "fire" | "wait" | "stall" | "overheat";
 
 export interface TurretView {
   id: number; type: TurretType; x: number; y: number; angle: number; width: number; range: number;
-  heat: number; level: number; cpuLevel: number; cpuBudget: number; coolLevel: number; state: TurretState;
+  heat: number; tiers: Tiers; cpuLevel: number; cpuBudget: number; coolLevel: number; state: TurretState;
   lastDecision: string; lastOps: number; totalSpent: number; sellValue: number; queued: boolean;
+  /** Damage per second over the current (or last) wave. */
+  dps: number; abilityReady: boolean;
 }
 
 export interface Snapshot {
+  levelId: string; totalWaves: number; endless: boolean;
+  tierUnlocks: Record<TurretType, Tiers>;
   water: number; hull: number; wave: number; phase: Phase; speed: Speed; autoStart: boolean; won: boolean;
   errorPause: ErrorPause | null;
   unlocks: UnlockKey[]; turrets: TurretView[];

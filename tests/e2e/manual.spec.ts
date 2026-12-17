@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { startFirstLevel } from "./helpers";
 
 test("API side list and manual", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
-  await page.getByTestId("btn-new").click();
+  await startFirstLevel(page);
 
   await page.getByTestId("card-gunner").click();
   await page.locator("#game").click({ position: { x: 250, y: 230 } });
@@ -30,13 +31,8 @@ test("API side list and manual", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("manual")).toBeHidden();
 
-  await page.getByTestId("btn-market").click();
-  await page.getByTestId("buy-health").click();
-  await expect(page.getByTestId("buy-health")).toHaveText("OWNED");
-  await page.getByTestId("market-close").click();
-
   await page.getByTestId("btn-manual").click();
   await expect(page.getByTestId("card-enemy.hp")).toBeAttached();
-  await expect(page.getByTestId("card-enemy.hp")).not.toContainText("LOCKED");
-  await expect(page.getByTestId("card-enemy.traits")).toContainText("LOCKED");
+  await expect(page.getByTestId("card-enemy.hp")).toContainText("UNLOCKS IN SCAV RUN");
+  await expect(page.getByTestId("card-enemy.traits")).toContainText("UNLOCKS IN IRON COLUMN");
 });

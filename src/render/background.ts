@@ -246,7 +246,7 @@ export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1
 
   drawRoad(ctx, map);
 
-  const rnd = mulberry32(7);
+  const rnd = mulberry32(map.seed);
   const path = new Path(map.path);
   const minDist = map.pathWidth / 2 + 40;
   const placed: { x: number; y: number }[] = [];

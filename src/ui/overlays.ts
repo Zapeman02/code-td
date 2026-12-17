@@ -1,12 +1,24 @@
+import type { LevelDef } from "../data/levels";
+import type { LevelResult } from "../sim/world";
 import { button, el } from "./dom";
+import { starLabel } from "./worldMap";
 
 const TOAST_MS = 2200;
 const MAX_TOASTS = 4;
 const MIN_WIDTH = 1000;
 
 export interface OverlayActions {
-  newGame(): void;
+  play(): void;
   continueGame(): void;
+  retry(): void;
+  nextLevel(): void;
+  worldMap(): void;
+  tutorial(): void;
+}
+
+export interface SavedRun {
+  levelName: string;
+  wave: number;
 }
 
 export class Overlays {
@@ -15,7 +27,7 @@ export class Overlays {
   private readonly loadingText = el("div", "loading-text", "Loading");
   private readonly toasts = el("div", "toasts");
   private readonly gameOver = el("div", "overlay result hidden");
-  private readonly win = el("div", "overlay result hidden");
+  private readonly win = el("div", "overlay result complete hidden");
   private readonly fatal = el("div", "overlay fatal hidden");
   private readonly fatalText = el("div", "fatal-text");
   private readonly desktopOnly = el("div", "desktop-only hidden", "DESKTOP ONLY — OPEN ON A SCREEN AT LEAST 1280 PX WIDE");
@@ -45,29 +57,35 @@ export class Overlays {
     return !this.menu.classList.contains("hidden");
   }
 
-  showMenu(savedWave: number | null): void {
+  showMenu(saved: SavedRun | null): void {
     const plate = el("div", "plate menu-plate");
     plate.append(el("div", "menu-title", "CODE TD"), el("div", "menu-sub", "PROGRAM YOUR TURRETS. HOLD THE ROAD."));
     const buttons = el("div", "menu-buttons");
-    if (savedWave !== null) {
+    if (saved !== null) {
       buttons.append(
-        button(`CONTINUE · WAVE ${savedWave + 1}`, "btn-continue", () => {
+        button(`CONTINUE · ${saved.levelName.toUpperCase()} · WAVE ${saved.wave + 1}`, "btn-continue", () => {
           this.menu.classList.add("hidden");
           this.actions.continueGame();
         }, "go"),
       );
     }
     buttons.append(
-      button("NEW GAME", "btn-new", () => {
+      button("WORLD MAP", "btn-play", () => {
         this.menu.classList.add("hidden");
-        this.actions.newGame();
-      }, savedWave === null ? "go" : "btn"),
+        this.actions.play();
+      }, saved === null ? "go" : "btn"),
+    );
+    buttons.append(
+      button("TUTORIAL", "btn-tutorial", () => {
+        this.menu.classList.add("hidden");
+        this.actions.tutorial();
+      }),
     );
     const help = el("div", "menu-help");
     help.append(
       el("div", undefined, "PLACE TURRETS ON THE WASTELAND, AWAY FROM THE ROAD."),
       el("div", undefined, "CLICK A TURRET, THEN EDIT CODE TO PROGRAM IT."),
-      el("div", undefined, "DEPLOY NEW CODE BETWEEN WAVES."),
+      el("div", undefined, "YOUR CODE CARRIES OVER TO THE NEXT LEVEL."),
     );
     plate.append(buttons, help);
     this.menu.replaceChildren(plate);
@@ -87,30 +105,43 @@ export class Overlays {
     window.setTimeout(() => t.remove(), TOAST_MS);
   }
 
+  hideResults(): void {
+    this.gameOver.classList.add("hidden");
+    this.win.classList.add("hidden");
+  }
+
   showGameOver(wave: number): void {
     this.gameOver.dataset.testid = "gameover";
+    const row = el("div", "result-buttons");
+    row.append(
+      button("RETRY", "btn-retry", () => this.actions.retry(), "go"),
+      button("WORLD MAP", "btn-map-over", () => this.actions.worldMap(), "btn"),
+    );
     this.gameOver.replaceChildren(
       el("div", "result-title", "HULL BREACHED"),
-      el("div", "result-sub", `YOU HELD ${Math.max(0, wave - 1)} WAVES`),
-      button("RETRY", "btn-retry", () => {
-        this.gameOver.classList.add("hidden");
-        this.actions.newGame();
-      }, "go"),
+      el("div", "result-sub", `YOU HELD ${Math.max(0, wave - 1)} WAVES · YOUR CODE IS SAVED`),
+      row,
     );
     this.gameOver.classList.remove("hidden");
   }
 
-  showWin(): void {
+  showLevelComplete(level: LevelDef, result: LevelResult, hasNext: boolean): void {
     this.win.dataset.testid = "win";
+    const stars = el("div", "result-stars");
+    result.stars.forEach((on, i) => {
+      const box = el("div", on ? "result-star on" : "result-star");
+      box.style.animationDelay = `${0.25 + i * 0.35}s`;
+      box.append(el("div", "big-star", "★"), el("div", "star-goal", starLabel(i, level)));
+      stars.append(box);
+    });
+    const stats = el("div", "result-sub small", `${result.leaks} LEAKS · LONGEST SCRIPT ${result.codeLines} LINES`);
     const row = el("div", "result-buttons");
+    if (hasNext) row.append(button("NEXT LEVEL", "btn-next", () => this.actions.nextLevel(), "go"));
     row.append(
-      button("FREEPLAY", "btn-freeplay", () => this.win.classList.add("hidden"), "go"),
-      button("NEW GAME", "btn-newgame", () => {
-        this.win.classList.add("hidden");
-        this.actions.newGame();
-      }, "btn"),
+      button("RETRY", "btn-retry-level", () => this.actions.retry(), "btn"),
+      button("WORLD MAP", "btn-map", () => this.actions.worldMap(), hasNext ? "btn" : "go"),
     );
-    this.win.replaceChildren(el("div", "result-title", "THE WASTELAND HOLDS"), row);
+    this.win.replaceChildren(el("div", "result-title win", "LEVEL CLEARED"), el("div", "result-level", level.name.toUpperCase()), stars, stats, row);
     this.win.classList.remove("hidden");
   }
 

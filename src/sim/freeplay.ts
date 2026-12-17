@@ -12,8 +12,8 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-export function freeplayWave(wave: number): { groups: SpawnGroup[]; hpMul: number } {
-  const k = wave - WIN_WAVE;
+export function freeplayWave(wave: number, base = WIN_WAVE): { groups: SpawnGroup[]; hpMul: number } {
+  const k = wave - base;
   const rand = mulberry32(wave);
   const hpMul = FREEPLAY.hpGrowth ** k;
   const groups: SpawnGroup[] = [];

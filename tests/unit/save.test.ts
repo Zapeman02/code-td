@@ -4,6 +4,7 @@ import { FakeBrain } from "../../src/brain/fakeBrain";
 import type { ValidationError } from "../../src/brain/brain";
 import { CPU_LEVELS } from "../../src/data/towers";
 import { SaveStore, SettingsStore } from "../../src/save/save";
+import { LEVELS } from "../../src/data/levels";
 import { DEFAULT_CODE } from "../../src/shared/codes";
 import { SAVE_VERSION, isSaveState, restoreWorld, serializeWorld, type SaveState } from "../../src/sim/save";
 import { World } from "../../src/sim/world";
@@ -30,13 +31,13 @@ function memoryStorage(initial?: string): Pick<Storage, "getItem" | "setItem" | 
 }
 
 function build(): World {
-  const w = new World(new FakeBrain());
+  const w = new World(new FakeBrain(), LEVELS[0]);
   w.water = 5000;
   const a = w.placeTurret("gunner", 250, 230).turretId as number;
   w.placeTurret("cannon", 380, 400);
-  w.upgradeTurret(a);
+  w.upgradeTurret(a, 0);
+  w.upgradeTurret(a, 1);
   w.upgradeCpu(a);
-  w.buyUnlock("radar");
   w.deploy(a, "def action(turret, enemies):\n    return wait(1)\n");
   w.wave = 4;
   w.hull = 17;
@@ -50,9 +51,10 @@ describe("world save", () => {
     const state = JSON.parse(JSON.stringify(serializeWorld(w))) as unknown;
     expect(isSaveState(state)).toBe(true);
     const brain = new FakeBrain();
-    const r = restoreWorld(brain, state as SaveState);
+    const r = restoreWorld(brain, state as SaveState, ["radar"]);
     expect(r.water).toBe(w.water);
     expect(r.hull).toBe(17);
+    expect(r.level.id).toBe("l1");
     expect(r.wave).toBe(4);
     expect(r.autoStart).toBe(true);
     expect([...r.unlocks]).toEqual(["radar"]);
@@ -62,7 +64,7 @@ describe("world save", () => {
       const q = r.getTurret(t.id);
       expect(q).toBeDefined();
       expect(q?.def.type).toBe(t.def.type);
-      expect(q?.level).toBe(t.level);
+      expect(q?.tiers).toEqual(t.tiers);
       expect(q?.cpuLevel).toBe(t.cpuLevel);
       expect(q?.code).toBe(t.code);
       expect(q?.totalSpent).toBe(t.totalSpent);
@@ -73,7 +75,7 @@ describe("world save", () => {
   });
 
   it("continues turret ids", () => {
-    const r = restoreWorld(new FakeBrain(), serializeWorld(build()));
+    const r = restoreWorld(new FakeBrain(), serializeWorld(build()), []);
     r.water = 1000;
     const res = r.placeTurret("gunner", 600, 100);
     expect(res.ok).toBe(true);
@@ -84,7 +86,7 @@ describe("world save", () => {
     const state = serializeWorld(build());
     state.turrets[0].code = "BAD code";
     const brain = new PickyBrain();
-    const r = restoreWorld(brain, state);
+    const r = restoreWorld(brain, state, []);
     expect(r.turrets[0].code).toBe(DEFAULT_CODE);
     expect(brain.installed.get(r.turrets[0].id)).toBe(DEFAULT_CODE);
   });
@@ -96,7 +98,7 @@ describe("world save", () => {
     expect(isSaveState({})).toBe(false);
     expect(isSaveState({ ...good, version: SAVE_VERSION + 1 })).toBe(false);
     expect(isSaveState({ ...good, water: Infinity })).toBe(false);
-    expect(isSaveState({ ...good, unlocks: ["nope"] })).toBe(false);
+    expect(isSaveState({ ...good, levelId: "nope" })).toBe(false);
     expect(isSaveState({ ...good, turrets: [{ ...good.turrets[0], type: "laser" }] })).toBe(false);
     expect(isSaveState({ ...good, turrets: [{ ...good.turrets[0], x: NaN }] })).toBe(false);
   });

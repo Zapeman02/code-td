@@ -14,6 +14,10 @@ const ENEMY_HALF_LENGTH_PER_RADIUS = 1.4;
 const ICON_SCALE = 0.42;
 
 let dpr = 1;
+export function spriteScale(): number {
+  return dpr;
+}
+
 export function setSpriteScale(value: number): void {
   dpr = value;
 }
@@ -288,6 +292,9 @@ const MODULE_STEP = 8;
 const COOLING_FIN = "#7fb8c0";
 const CPU_LED = "#8fd46a";
 
+/** Upgrade pips under a turret: path A, then path B. */
+const PATH_PIP = ["#a4441c", "#4f8fa8"] as const;
+
 /** Side add-ons that show upgrades: coolant fins on the left, CPU lights on the right. */
 function drawModuleStack(ctx: CanvasRenderingContext2D, x: number, cy: number, count: number, color: string): void {
   if (count <= 0) return;
@@ -305,9 +312,11 @@ export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): voi
   const sprite = turretSprite(view.type);
   const half = TURRET_SPRITE_SIZE / 2;
   ctx.drawImage(sprite.base, view.x - half, view.y - half, TURRET_SPRITE_SIZE, TURRET_SPRITE_SIZE);
-  ctx.fillStyle = "#a4441c";
-  for (let i = 0; i < view.level; i++) {
-    ctx.fillRect(view.x - 11 + i * 8, view.y + 30, 6, 6);
+  const [a0, b0] = view.tiers;
+  const pips = a0 + b0;
+  for (let i = 0; i < pips; i++) {
+    ctx.fillStyle = i < a0 ? PATH_PIP[0] : PATH_PIP[1];
+    ctx.fillRect(view.x - (pips * 8 - 2) / 2 + i * 8, view.y + 30, 6, 6);
   }
   drawModuleStack(ctx, view.x - MODULE_OFFSET - MODULE_W, view.y, view.coolLevel, COOLING_FIN);
   drawModuleStack(ctx, view.x + MODULE_OFFSET, view.y, view.cpuLevel, CPU_LED);
