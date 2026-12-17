@@ -189,7 +189,7 @@ export class App {
         return;
       }
       this.applySettings();
-      this.showMenu();
+      this.openWorldMap();
     };
     this.client.onSave = (s) => this.saves.write(s);
     this.client.onDeployed = (id, source) => this.rememberCode(id, source);

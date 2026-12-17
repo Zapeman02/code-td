@@ -3,7 +3,7 @@ import { FakeBrain } from "../../src/brain/fakeBrain";
 import { ENEMIES } from "../../src/data/enemies";
 import { LEVELS } from "../../src/data/levels";
 import { TURRETS, tierBlock } from "../../src/data/towers";
-import { DEFAULT_CODE } from "../../src/shared/codes";
+import { DEFAULT_CODE, TURRET_TYPES } from "../../src/shared/codes";
 import { emptyProgress, starsAvailable, tierLock, tierUnlocks, unlockTier, type Progress } from "../../src/save/progress";
 import { Enemy } from "../../src/sim/enemy";
 import { computeStats } from "../../src/sim/turret";
@@ -136,15 +136,20 @@ describe("workshop", () => {
     return p;
   };
 
+  it("costs exactly the stars the campaign gives", () => {
+    const all = TURRET_TYPES.flatMap((t) => TURRETS[t].paths.flatMap((p) => p.tiers.map((x) => x.stars)));
+    expect(all.reduce((a, b) => a + b, 0)).toBe(LEVELS.length * 3);
+  });
+
   it("spends stars tier by tier", () => {
     let p = withStars(3);
     expect(tierLock(p, "gunner", 0, 1)).toBe("Unlock tier 1 first");
     p = unlockTier(p, "gunner", 0);
     expect(tierUnlocks(p).gunner).toEqual([1, 0]);
     expect(starsAvailable(p)).toBe(2);
-    p = unlockTier(p, "gunner", 0);
+    p = unlockTier(unlockTier(p, "gunner", 0), "cannon", 0);
     expect(starsAvailable(p)).toBe(0);
-    expect(tierLock(p, "gunner", 0, 2)).toBe("Needs 3★");
+    expect(tierLock(p, "gunner", 0, 2)).toBe("Needs 1★");
     expect(unlockTier(p, "gunner", 0)).toBe(p);
   });
 

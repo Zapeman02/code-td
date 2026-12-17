@@ -6,10 +6,8 @@ test("clear level 1, earn stars, unlock level 2", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
 
-  await page.getByTestId("btn-play").click();
   await expect(page.getByTestId("node-l2")).toBeDisabled();
   await page.screenshot({ path: "test-results/campaign-map.png" });
-  await page.getByTestId("btn-world-menu").click();
   await startFirstLevel(page);
   await expect(page.getByTestId("hud-level")).toHaveText("FIRST LIGHT");
 

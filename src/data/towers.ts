@@ -21,10 +21,12 @@ export interface AbilityDef {
   id: AbilityId;
   /** Seconds between uses. */
   cooldown: number;
-  /** What the hook gets and what it should return, shown in the stub and the workshop. */
-  hookDoc: string;
+  /** How the hook works, one comment line each in the stub. */
+  guide: readonly string[];
   /** What happens when the hook is missing or empty. */
   defaultDoc: string;
+  /** Example body shown in the stub and the workshop. */
+  example: string;
   /** Hook sees every enemy on the map, not only the vision cone. */
   global: boolean;
 }
@@ -125,16 +127,26 @@ const tier = (id: string, name: string, cost: number, stars: number, description
 const SHOTGUN: AbilityDef = {
   id: "shotgun",
   cooldown: 3,
-  hookDoc: "Shotgun is loaded. Return fire(e) to blast pellets at e and the enemies around it, or None to hold.",
+  guide: [
+    "Runs instead of action() when the shotgun is loaded (every 3 s).",
+    "enemies: what the turret sees, enemies[0] is furthest along the road.",
+    "Return fire(e) to blast e and the enemies around it, or None to wait.",
+  ],
   defaultDoc: "blasts enemies[0]",
+  example: "return fire(enemies[-1])",
   global: false,
 };
 
 const MORTAR: AbilityDef = {
   id: "mortar",
   cooldown: 4,
-  hookDoc: "Mortar is loaded. enemies holds every enemy on the map. Return fire_at(x, y) to drop a shell anywhere, or None to hold.",
-  defaultDoc: "hits the enemy furthest along the road",
+  guide: [
+    "Runs instead of action() when the mortar is loaded (every 4 s).",
+    "enemies: every enemy on the map, enemies[0] is furthest along the road.",
+    "Return fire_at(x, y) to drop a shell anywhere, or None to wait.",
+  ],
+  defaultDoc: "hits enemies[0]",
+  example: "e = enemies[0]\nreturn fire_at(e.x, e.y)",
   global: true,
 };
 
@@ -160,16 +172,16 @@ export const TURRETS: Record<TurretType, TurretDef> = {
         name: "Multi-barrel",
         tiers: [
           tier("twin_feed", "Twin feed", 150, 1, "Fires 25% faster.", { cooldownMul: 0.8 }),
-          tier("shotgun", "Shotgun", 350, 2, "Every 3 s: a blast of 5 pellets. Hook: on_shotgun.", {}, SHOTGUN),
-          tier("triple_barrel", "Triple barrel", 800, 3, "Shotgun gets 8 pellets and reloads in 1.8 s.", { pelletsAdd: 3, abilityCooldownMul: 0.6 }),
+          tier("shotgun", "Shotgun", 350, 1, "Every 3 s: a blast of 5 pellets. Hook: on_shotgun.", {}, SHOTGUN),
+          tier("triple_barrel", "Triple barrel", 800, 1, "Shotgun gets 8 pellets and reloads in 1.8 s.", { pelletsAdd: 3, abilityCooldownMul: 0.6 }),
         ],
       },
       {
         name: "Heavy rounds",
         tiers: [
           tier("heavy_rounds", "Heavy rounds", 120, 1, "+1 damage.", { damageAdd: 1 }),
-          tier("long_barrels", "Long barrels", 240, 2, "+20% range.", { rangeMul: 1.2 }),
-          tier("ap_rounds", "AP rounds", 600, 3, "+2 damage.", { damageAdd: 2 }),
+          tier("long_barrels", "Long barrels", 240, 1, "+20% range.", { rangeMul: 1.2 }),
+          tier("ap_rounds", "AP rounds", 600, 1, "+2 damage.", { damageAdd: 2 }),
         ],
       },
     ],
@@ -195,16 +207,16 @@ export const TURRETS: Record<TurretType, TurretDef> = {
         name: "Mortar",
         tiers: [
           tier("wide_charge", "Wide charge", 240, 1, "+30% splash radius.", { splashMul: 1.3 }),
-          tier("mortar", "Mortar", 500, 2, "Every 4 s: a shell anywhere on the map. Hook: on_mortar.", {}, MORTAR),
-          tier("heavy_mortar", "Heavy mortar", 1000, 3, "+2 damage, mortar reloads in 2 s.", { damageAdd: 2, abilityCooldownMul: 0.5 }),
+          tier("mortar", "Mortar", 500, 1, "Every 4 s: a shell anywhere on the map. Hook: on_mortar.", {}, MORTAR),
+          tier("heavy_mortar", "Heavy mortar", 1000, 1, "+2 damage, mortar reloads in 2 s.", { damageAdd: 2, abilityCooldownMul: 0.5 }),
         ],
       },
       {
         name: "Cluster",
         tiers: [
           tier("scrap_shrapnel", "Scrap shrapnel", 300, 1, "+2 damage.", { damageAdd: 2 }),
-          tier("cluster_bombs", "Cluster bombs", 600, 2, "Shells drop 3 bomblets on impact.", { clusterAdd: 3 }),
-          tier("auto_loader", "Auto loader", 1000, 3, "Fires 30% faster, 5 bomblets.", { cooldownMul: 0.7, clusterAdd: 2 }),
+          tier("cluster_bombs", "Cluster bombs", 600, 1, "Shells drop 3 bomblets on impact.", { clusterAdd: 3 }),
+          tier("auto_loader", "Auto loader", 1000, 1, "Fires 30% faster, 5 bomblets.", { cooldownMul: 0.7, clusterAdd: 2 }),
         ],
       },
     ],
@@ -230,16 +242,16 @@ export const TURRETS: Record<TurretType, TurretDef> = {
         name: "Precision",
         tiers: [
           tier("hollow_points", "Hollow points", 210, 1, "+4 damage.", { damageAdd: 4 }),
-          tier("greased_mount", "Greased mount", 420, 2, "Turns 60% faster.", { turnMul: 1.6 }),
-          tier("rail_rifle", "Rail rifle", 875, 3, "+10 damage.", { damageAdd: 10 }),
+          tier("greased_mount", "Greased mount", 420, 1, "Turns 60% faster.", { turnMul: 1.6 }),
+          tier("rail_rifle", "Rail rifle", 875, 1, "+10 damage.", { damageAdd: 10 }),
         ],
       },
       {
         name: "Marksman",
         tiers: [
           tier("scope", "Scope", 200, 1, "+20% range.", { rangeMul: 1.2 }),
-          tier("bolt_action", "Bolt action", 450, 2, "Reloads 25% faster.", { cooldownMul: 0.75 }),
-          tier("semi_auto", "Semi-auto", 900, 3, "Reloads 30% faster.", { cooldownMul: 0.7 }),
+          tier("bolt_action", "Bolt action", 450, 1, "Reloads 25% faster.", { cooldownMul: 0.75 }),
+          tier("semi_auto", "Semi-auto", 900, 1, "Reloads 30% faster.", { cooldownMul: 0.7 }),
         ],
       },
     ],
@@ -265,16 +277,16 @@ export const TURRETS: Record<TurretType, TurretDef> = {
         name: "Deep freeze",
         tiers: [
           tier("thick_coolant", "Thick coolant", 180, 1, "Slows last 50% longer.", { slowDurationMul: 1.5 }),
-          tier("pressure_pump", "Pressure pump", 360, 2, "+25% range.", { rangeMul: 1.25 }),
-          tier("liquid_nitrogen", "Liquid nitrogen", 750, 3, "+1 damage, slows to half speed.", { damageAdd: 1, slowFactor: 0.5 }),
+          tier("pressure_pump", "Pressure pump", 360, 1, "+25% range.", { rangeMul: 1.25 }),
+          tier("liquid_nitrogen", "Liquid nitrogen", 750, 1, "+1 damage, slows to half speed.", { damageAdd: 1, slowFactor: 0.5 }),
         ],
       },
       {
         name: "Rapid spray",
         tiers: [
           tier("wide_nozzle", "Wide nozzle", 200, 1, "+15% range.", { rangeMul: 1.15 }),
-          tier("fast_pump", "Fast pump", 400, 2, "Sprays 30% faster.", { cooldownMul: 0.7 }),
-          tier("flash_freeze", "Flash freeze", 800, 3, "Slows last twice as long.", { slowDurationMul: 2 }),
+          tier("fast_pump", "Fast pump", 400, 1, "Sprays 30% faster.", { cooldownMul: 0.7 }),
+          tier("flash_freeze", "Flash freeze", 800, 1, "Slows last twice as long.", { slowDurationMul: 2 }),
         ],
       },
     ],
@@ -298,9 +310,14 @@ export function tierBlock(tiers: Tiers, path: 0 | 1, unlocked: Tiers): string | 
 
 /** Inactive hook stub inserted into a turret type's script when its tier is unlocked. */
 export function hookStub(ability: AbilityDef): string {
-  return `def on_${ability.id}(turret, enemies):
-    # ${ability.hookDoc}
-    # Left empty, it ${ability.defaultDoc}.
-    pass
-`;
+  const comment = (line: string): string => `    # ${line}`;
+  return [
+    `def on_${ability.id}(turret, enemies):`,
+    comment(`${ability.id.toUpperCase()} HOOK (greyed out until you buy the upgrade on this turret)`),
+    ...ability.guide.map(comment),
+    comment(`Left as pass, it ${ability.defaultDoc}. Example, replace pass with:`),
+    ...ability.example.split("\n").map((l) => comment(`    ${l}`)),
+    "    pass",
+    "",
+  ].join("\n");
 }

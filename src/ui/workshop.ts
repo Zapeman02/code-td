@@ -79,7 +79,8 @@ export class Workshop {
       reason.append(padlockIcon(11), document.createTextNode(` ${lock.toUpperCase()}`));
       node.append(reason);
     }
-    if (state === "ready") node.title = `Unlock for ${tier.stars} stars`;
+    const hook = tier.ability ? `\n\nCode it with:\ndef on_${tier.ability.id}(turret, enemies):\n    ${tier.ability.example.replace(/\n/g, "\n    ")}` : "";
+    node.title = (state === "ready" ? `Unlock for ${tier.stars} star` : tier.name) + hook;
     return node;
   }
 }

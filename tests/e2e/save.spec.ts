@@ -7,8 +7,10 @@ test("save survives reload", async ({ page }) => {
   test.setTimeout(150000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
-  await expect(page.getByTestId("menu")).toBeVisible();
+  await expect(page.getByTestId("world-map")).toBeVisible();
+  await page.getByTestId("btn-world-menu").click();
   await expect(page.getByTestId("btn-continue")).toHaveCount(0);
+  await page.getByTestId("btn-play").click();
   await startFirstLevel(page);
   await expect(page.getByTestId("menu")).toBeHidden();
 
@@ -28,6 +30,7 @@ test("save survives reload", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await page.getByTestId("btn-world-menu").click();
   await expect(page.getByTestId("btn-continue")).toContainText("CONTINUE · FIRST LIGHT · WAVE 1");
   await page.getByTestId("btn-continue").click();
   await expect(page.getByTestId("hud-water")).toHaveText(before ?? "");

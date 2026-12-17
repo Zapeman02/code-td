@@ -19,14 +19,13 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
 
-  await page.getByTestId("btn-play").click();
   await expect(page.getByTestId("btn-workshop")).toContainText("★6");
   await page.getByTestId("btn-workshop").click();
   await expect(page.getByTestId("workshop")).toBeVisible();
   await expect(page.getByTestId("ws-gunner-0-1")).toBeDisabled();
   await page.getByTestId("ws-gunner-0-0").click();
   await page.getByTestId("ws-gunner-0-1").click();
-  await expect(page.getByTestId("workshop-stars")).toContainText("3 AVAILABLE");
+  await expect(page.getByTestId("workshop-stars")).toContainText("4 AVAILABLE");
   await expect(page.getByTestId("ws-cannon-0-1")).toContainText("UNLOCK TIER 1 FIRST");
   await page.screenshot({ path: "test-results/workshop.png" });
 
