@@ -1,4 +1,4 @@
-# Code TD
+# Turret.py
 
 A wasteland tower defense for the browser where every turret is controlled by a small Python function you write.
 
@@ -129,7 +129,9 @@ TypeScript, Vite, Canvas 2D, Web Worker (simulation + Pyodide), CodeMirror 6, Vi
 
 ## Publishing on itch.io
 
-1. `npm run itch` builds the game and packs it into `code-td-itch.zip`.
+Pushes to `main` deploy automatically: `.github/workflows/itch.yml` tests, builds and runs `butler push dist zapeman02/turret-py:html5`. It needs the repository secret `BUTLER_API_KEY` and an existing itch.io project `turret-py`. For a manual upload:
+
+1. `npm run itch` builds the game and packs it into `turret-py-itch.zip`.
 2. On itch.io, create a project with kind **HTML** and upload the zip as "This file will be played in the browser".
 3. Set the viewport to 1280 × 720 and tick **SharedArrayBuffer support**: it turns on the watchdog that stops a stuck script. Without it the game still runs.
 

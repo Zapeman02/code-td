@@ -37,7 +37,7 @@ export class Overlays {
   constructor(stage: HTMLElement, private readonly actions: OverlayActions) {
     this.loading.id = "loading";
     this.loading.dataset.testid = "loading";
-    this.loading.append(el("div", "loading-title", "CODE TD"), this.loadingText, el("div", "cursor", "_"));
+    this.loading.append(el("div", "loading-title", "TURRET.PY"), this.loadingText, el("div", "cursor", "_"));
     this.toasts.dataset.testid = "toasts";
     this.fatal.append(el("div", "result-title", "FATAL ERROR"), this.fatalText);
     this.menu.dataset.testid = "menu";
@@ -61,7 +61,7 @@ export class Overlays {
 
   showMenu(saved: SavedRun | null): void {
     const plate = el("div", "plate menu-plate");
-    plate.append(el("div", "menu-title", "CODE TD"), el("div", "menu-sub", "PROGRAM YOUR TURRETS. HOLD THE ROAD."));
+    plate.append(el("div", "menu-title", "TURRET.PY"), el("div", "menu-sub", "PROGRAM YOUR TURRETS. HOLD THE ROAD."));
     const buttons = el("div", "menu-buttons");
     if (saved !== null) {
       buttons.append(

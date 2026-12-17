@@ -1,0 +1,12 @@
+All sounds in this folder are CC0 (public domain), trimmed, faded and filtered for Code TD.
+
+Sources:
+- Kenney "Sci-Fi Sounds" and "Interface Sounds" (kenney.nl), via opengameart.org
+- "100 CC0 SFX" by rubberduck, opengameart.org/content/100-cc0-sfx
+- "The Essential Retro Video Game Sound Effects Collection [512 sounds]" by Juhani Junkala (SubspaceAudio), opengameart.org/content/512-sound-effects-8-bit-style
+- "63 Digital sound effects" by Kenney, opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+overheat.mp3 is generated filtered noise made for Code TD (no source).
+lose.mp3 is a generated square-wave melody made for Code TD (no source).

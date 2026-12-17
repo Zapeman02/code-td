@@ -1,5 +1,5 @@
 {
-  "name": "code-td",
+  "name": "turret-py",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "dev": "vite",
     "prebuild": "npm run copy-pyodide",
     "build": "tsc --noEmit && vite build",
-    "itch": "npm run build && cd dist && rm -f ../code-td-itch.zip && zip -qr ../code-td-itch.zip .",
+    "itch": "npm run build && cd dist && rm -f ../turret-py-itch.zip && zip -qr ../turret-py-itch.zip .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
