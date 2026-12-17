@@ -31,6 +31,7 @@ import { PracticeSetup } from "./practiceSetup";
 import { SettingsPanel } from "./settingsPanel";
 import { StatsPanel } from "./statsPanel";
 import { recordWave, StatsStore, type PlayerStats } from "../save/stats";
+import { BACKUP_EVERY, BackupStore, exportSave, importSave, saveFileName, storageAtRisk } from "../save/saveFile";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
@@ -60,6 +61,7 @@ export class App {
   private progress = this.progressStore.load();
   private readonly statsStore = new StatsStore(window.localStorage);
   private playerStats = this.statsStore.load();
+  private readonly backupStore = new BackupStore(window.localStorage);
   /** The endless record celebration shows once per run. */
   private recordShown = false;
   /** A level is on screen: the menu pauses it instead of leaving it. */
@@ -152,6 +154,8 @@ export class App {
       tutorial: () => this.startTutorial(),
       settings: () => this.settingsPanel.open(),
       stats: () => this.statsPanel.open(this.playerStats, this.progress),
+      exportSave: () => this.exportSave(),
+      importSave: (text) => this.importSave(text),
     });
     this.statsPanel = new StatsPanel(stage);
     this.settingsPanel = new SettingsPanel(stage, {
@@ -160,6 +164,8 @@ export class App {
         this.settings = { ...this.settings, sound };
         this.settingsStore.write(this.settings);
       },
+      exportSave: () => this.exportSave(),
+      importSave: (text) => this.importSave(text),
     });
     this.settingsPanel.set(this.settings.sound);
     this.applySound(this.settings.sound);
@@ -262,6 +268,8 @@ export class App {
       }
       this.applySettings();
       this.openWorldMap();
+      if (this.progressStore.exists()) this.warnStorage();
+      else this.welcome();
     };
     this.client.onSave = (s) => this.saves.write(s);
     this.client.onDeployed = (id, source) => {
@@ -328,6 +336,47 @@ export class App {
     this.overlays.showHighScore(wave, previous, () => this.client.send({ type: "setPaused", paused: false }));
   }
 
+  private welcome(): void {
+    const begin = (): void => {
+      this.progressStore.write(this.progress);
+      this.warnStorage();
+    };
+    this.overlays.showWelcome({
+      tutorial: () => {
+        begin();
+        this.startTutorial();
+      },
+      skip: begin,
+    });
+  }
+
+  private warnStorage(): void {
+    const backup = this.backupStore.load();
+    if (backup.safariWarned || !storageAtRisk(navigator.userAgent, window.self !== window.top)) return;
+    this.overlays.showStorageWarning(() => this.backupStore.write({ ...this.backupStore.load(), safariWarned: true }));
+  }
+
+  private exportSave(): void {
+    this.backupStore.write({ ...this.backupStore.load(), clears: 0 });
+    const link = el("a");
+    link.href = URL.createObjectURL(new Blob([exportSave(window.localStorage)], { type: "application/json" }));
+    link.download = saveFileName();
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  private importSave(text: string): void {
+    if (!window.confirm("Replace all progress, scripts and stats with this save file?")) return;
+    this.client.onSave = undefined;
+    const error = importSave(window.localStorage, text);
+    if (error) {
+      this.client.onSave = (s) => this.saves.write(s);
+      this.overlays.toast(error.toUpperCase());
+      return;
+    }
+    window.location.reload();
+  }
+
   private showMenu(): void {
     this.pendingSave = this.saves.load();
     const level = this.pendingSave ? levelById(this.pendingSave.levelId) : undefined;
@@ -340,7 +389,7 @@ export class App {
       this.resumePaused = snap.paused;
       this.client.send({ type: "setPaused", paused: true });
       this.music.setInGame(false);
-      this.overlays.showMenu({ levelName: this.level.name, wave: snap.phase === "wave" ? snap.wave - 1 : snap.wave });
+      this.overlays.showMenu({ levelName: this.level.name, wave: snap.phase === "wave" ? snap.wave - 1 : snap.wave }, true);
       return;
     }
     this.closeAll();
@@ -454,7 +503,9 @@ export class App {
       const code = this.progress.codeByType[type];
       if (code) this.history.commit(code, { kind: "clear", type, levelId: result.levelId, stars: result.stars });
     }
-    this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined);
+    const backup = this.backupStore.load();
+    this.backupStore.write({ ...backup, clears: backup.clears + 1 });
+    this.overlays.showLevelComplete(this.level, result, nextLevel(this.level.id) !== undefined, backup.clears + 1 >= BACKUP_EVERY);
   }
 
   private rememberCode(id: number, source: string): void {

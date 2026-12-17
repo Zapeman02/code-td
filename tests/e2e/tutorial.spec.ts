@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { dismissIntros } from "./helpers";
+import { dismissIntros, skipWelcome } from "./helpers";
 
 test("tutorial walks through building, coding and starting a wave", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
-  await page.getByTestId("btn-modes").click();
-  await page.getByTestId("btn-world-tutorial").click();
+  // First launch offers the tutorial.
+  await page.screenshot({ path: "test-results/welcome.png" });
+  await page.getByTestId("welcome-tutorial").click();
   await dismissIntros(page);
 
   const tut = page.getByTestId("tutorial");
@@ -50,6 +51,7 @@ test("tutorial can be skipped", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await skipWelcome(page);
   await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-world-tutorial").click();
   await dismissIntros(page);

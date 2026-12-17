@@ -3,6 +3,8 @@ import { button, el, setText } from "./dom";
 
 export interface SettingsPanelActions {
   setSound(sound: SoundLevels): void;
+  exportSave(): void;
+  importSave(text: string): void;
 }
 
 type Channel = "master" | "music" | "sfx";
@@ -36,7 +38,25 @@ export class SettingsPanel {
       this.sliders.set(channel, { input, value });
     }
     this.muteBtn = button("", "settings-mute", () => this.toggleMute(), "btn");
-    plate.append(this.muteBtn, button("CLOSE", "settings-close", () => this.close(), "go"));
+    const file = el("input");
+    file.type = "file";
+    file.accept = ".json,application/json";
+    file.className = "hidden";
+    file.dataset.testid = "settings-import-file";
+    file.addEventListener("change", () => {
+      const picked = file.files?.[0];
+      file.value = "";
+      if (picked) void picked.text().then((text) => this.actions.importSave(text));
+    });
+    const saveRow = el("div", "settings-save");
+    saveRow.append(button("EXPORT SAVE", "settings-export", () => this.actions.exportSave()), button("IMPORT SAVE", "settings-import", () => file.click()), file);
+    plate.append(
+      this.muteBtn,
+      el("div", "card-label", "SAVE FILE"),
+      el("div", "settings-note", "Browsers can wipe game data, Safari most of all. Export a backup now and then."),
+      saveRow,
+      button("CLOSE", "settings-close", () => this.close(), "go"),
+    );
     this.root.append(plate);
     stage.append(this.root);
   }

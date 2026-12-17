@@ -17,6 +17,13 @@ export interface OverlayActions {
   tutorial(): void;
   settings(): void;
   stats(): void;
+  exportSave(): void;
+  importSave(text: string): void;
+}
+
+export interface WelcomeChoice {
+  tutorial(): void;
+  skip(): void;
 }
 
 export interface SavedRun {
@@ -61,7 +68,9 @@ export class Overlays {
     return !this.menu.classList.contains("hidden");
   }
 
-  showMenu(saved: SavedRun | null): void {
+  /** overGame: the menu pauses a level, so the level shows through; otherwise it covers everything. */
+  showMenu(saved: SavedRun | null, overGame = false): void {
+    this.menu.classList.toggle("solid", !overGame);
     const plate = el("div", "plate menu-plate");
     plate.append(el("div", "menu-title", "TURRET.PY"), el("div", "menu-sub", "PROGRAM YOUR TURRETS. HOLD THE ROAD."));
     const buttons = el("div", "menu-buttons");
@@ -77,7 +86,7 @@ export class Overlays {
       button("WORLD MAP", "btn-play", () => {
         this.menu.classList.add("hidden");
         this.actions.play();
-      }, saved === null ? "go" : "btn"),
+      }, saved === null ? "go" : "btn primary"),
     );
     buttons.append(
       button("TUTORIAL", "btn-tutorial", () => {
@@ -166,7 +175,7 @@ export class Overlays {
     this.gameOver.classList.remove("hidden");
   }
 
-  showLevelComplete(level: LevelDef, result: LevelResult, hasNext: boolean): void {
+  showLevelComplete(level: LevelDef, result: LevelResult, hasNext: boolean, remindBackup = false): void {
     this.win.dataset.testid = "win";
     const stars = el("div", "result-stars");
     result.stars.forEach((on, i) => {
@@ -183,7 +192,74 @@ export class Overlays {
       button("WORLD MAP", "btn-map", () => this.actions.worldMap(), hasNext ? "btn" : "go"),
     );
     this.win.replaceChildren(el("div", "result-title win", "LEVEL CLEARED"), el("div", "result-level", level.name.toUpperCase()), stars, stats, row);
+    if (remindBackup) this.win.append(this.backupReminder());
     this.win.classList.remove("hidden");
+  }
+
+  private backupReminder(): HTMLElement {
+    const box = el("div", "backup-remind");
+    const text = el("span", undefined, "BROWSERS CAN WIPE YOUR PROGRESS. BACK IT UP.");
+    const save = button("BACKUP SAVE", "btn-backup", () => {
+      this.actions.exportSave();
+      save.disabled = true;
+      save.textContent = "SAVE EXPORTED";
+    }, "btn small");
+    box.append(text, save);
+    return box;
+  }
+
+  /** First launch: load an old save, or start with or without the tutorial. */
+  showWelcome(choice: WelcomeChoice): void {
+    const box = el("div", "overlay result welcome");
+    box.dataset.testid = "welcome";
+    const plate = el("div", "plate menu-plate");
+    const pick = (go: () => void): void => {
+      box.remove();
+      go();
+    };
+    const file = el("input");
+    file.type = "file";
+    file.accept = ".json,application/json";
+    file.className = "hidden";
+    file.dataset.testid = "welcome-import-file";
+    file.addEventListener("change", () => {
+      const picked = file.files?.[0];
+      file.value = "";
+      if (picked) void picked.text().then((text) => this.actions.importSave(text));
+    });
+    const buttons = el("div", "menu-buttons");
+    buttons.append(button("START TUTORIAL", "welcome-tutorial", () => pick(choice.tutorial), "go"), button("SKIP TUTORIAL", "welcome-skip", () => pick(choice.skip)));
+    const load = el("div", "welcome-load");
+    load.append(el("span", undefined, "PLAYED BEFORE?"), button("IMPORT SAVE", "welcome-import", () => file.click(), "btn small"), file);
+    plate.append(
+      el("div", "menu-title", "TURRET.PY"),
+      el("div", "menu-sub", "NEW HERE? THE TUTORIAL SHOWS THE BASICS IN A FEW MINUTES."),
+      buttons,
+      load,
+    );
+    box.append(plate);
+    this.menu.parentElement?.append(box);
+  }
+
+  /** One-time heads-up for browsers that drop embedded game storage. */
+  showStorageWarning(onClose: () => void): void {
+    const box = el("div", "overlay result storage-warning");
+    box.dataset.testid = "storage-warning";
+    const plate = el("div", "plate settings-plate");
+    const close = (): void => {
+      box.remove();
+      onClose();
+    };
+    const row = el("div", "settings-save");
+    row.append(button("EXPORT SAVE", "storage-warning-export", () => this.actions.exportSave()), button("OK", "storage-warning-ok", close, "go"));
+    plate.append(
+      el("div", "result-title", "HEADS UP"),
+      el("div", "settings-note", "Safari may delete the progress of games embedded on other sites, like this one on itch.io, when you close it."),
+      el("div", "settings-note", "Export a backup from Settings now and then, or play in Chrome or Firefox."),
+      row,
+    );
+    box.append(plate);
+    this.menu.parentElement?.append(box);
   }
 
   private checkWidth(): void {

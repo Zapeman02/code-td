@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startFirstLevel } from "./helpers";
+import { skipWelcome, startFirstLevel } from "./helpers";
 
 const CODE = 'def action(turret, enemies):\n    if enemies:\n        return fire(enemies[0])\n    return scan(Scan.hold, angle=0, width=60)\n';
 
@@ -8,6 +8,7 @@ test("save survives reload", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
   await expect(page.getByTestId("world-map")).toBeVisible();
+  await skipWelcome(page);
   await page.getByTestId("btn-world-menu").click();
   await expect(page.getByTestId("btn-continue")).toHaveCount(0);
   await page.getByTestId("btn-play").click();
@@ -32,6 +33,7 @@ test("save survives reload", async ({ page }) => {
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
   await page.getByTestId("btn-world-menu").click();
   await expect(page.getByTestId("btn-continue")).toContainText("CONTINUE · FIRST LIGHT · WAVE 1");
+  await page.screenshot({ path: "test-results/menu-continue.png" });
   await page.getByTestId("btn-continue").click();
   await expect(page.getByTestId("hud-water")).toHaveText(before ?? "");
 

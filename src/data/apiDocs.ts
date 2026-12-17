@@ -273,7 +273,7 @@ export interface ScanModeDoc {
 }
 
 export const SCAN_MODE_DOCS: readonly ScanModeDoc[] = [
-  { mode: "spin", summary: "Rotates clockwise forever. Sees everything around it eventually, but only briefly.", example: 'scan(Scan.spin, width=120)' },
+  { mode: "spin", summary: "Rotates forever (clockwise=False turns the other way). Sees everything around it eventually, but only briefly.", example: 'scan(Scan.spin, width=120)' },
   { mode: "sweep", summary: "Swings back and forth over arc degrees centred on angle. Good for covering one stretch of road.", example: 'scan(Scan.sweep, angle=90, arc=120, width=40)' },
   { mode: "hold", summary: "Faces one direction and stays. With a narrow width it sees very far.", example: 'scan(Scan.hold, angle=90, width=30)' },
 ];
@@ -288,13 +288,13 @@ export const TRAIT_DOCS: readonly { trait: string; effect: string; counter: stri
   { trait: "boss", effect: "Huge hp, armored and regen.", counter: "Pierce + focus fire from several turrets" },
 ];
 
-export interface RecipeDoc {
+export interface BlueprintDoc {
   name: string;
   needs: readonly UnlockKey[];
   code: string;
 }
 
-export const RECIPES: readonly RecipeDoc[] = [
+export const BLUEPRINTS: readonly BlueprintDoc[] = [
   {
     name: "Guard one stretch of road",
     needs: [],

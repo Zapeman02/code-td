@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PyBrain } from "../../src/brain/pyBrain";
-import { API_ENTRIES, RECIPES } from "../../src/data/apiDocs";
+import { API_ENTRIES, BLUEPRINTS } from "../../src/data/apiDocs";
 import { UNLOCKS } from "../../src/data/unlocks";
 import { UNLOCK_KEYS } from "../../src/shared/codes";
 import { loadTestBrain } from "./pyodide";
@@ -27,11 +27,11 @@ describe("apiDocs", () => {
     const ids = API_ENTRIES.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of API_ENTRIES) if (e.unlock) expect(UNLOCK_KEYS).toContain(e.unlock);
-    for (const r of RECIPES) for (const k of r.needs) expect(UNLOCK_KEYS).toContain(k);
+    for (const r of BLUEPRINTS) for (const k of r.needs) expect(UNLOCK_KEYS).toContain(k);
   });
 
-  it("validates every recipe", () => {
-    for (const r of RECIPES) expect(brain.validate(r.code).errors, r.name).toEqual([]);
+  it("validates every blueprint", () => {
+    for (const r of BLUEPRINTS) expect(brain.validate(r.code).errors, r.name).toEqual([]);
   });
 
   it("validates every runnable example", () => {

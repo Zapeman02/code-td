@@ -35,4 +35,13 @@ test("API side list and manual", async ({ page }) => {
   await expect(page.getByTestId("card-enemy.hp")).toBeAttached();
   await expect(page.getByTestId("card-enemy.hp")).toContainText("UNLOCKS IN SCAV RUN");
   await expect(page.getByTestId("card-enemy.traits")).toContainText("UNLOCKS IN IRON COLUMN");
+
+  // Scrolling marks the chapter in view.
+  await expect(page.getByTestId("manual-nav-overview")).toHaveClass(/active/);
+  await page.getByTestId("manual-nav-traits").click();
+  await expect(page.getByTestId("manual-nav-traits")).toHaveClass(/active/);
+  await expect(page.getByTestId("manual-nav-overview")).not.toHaveClass(/active/);
+  await page.getByTestId("manual-nav-limits").click();
+  await expect(page.getByTestId("manual-nav-limits")).toHaveClass(/active/);
+  await expect(page.locator(".manual-nav-btn.active")).toHaveCount(1);
 });

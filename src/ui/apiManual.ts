@@ -2,7 +2,7 @@ import {
   API_ENTRIES,
   API_GROUP_TITLES,
   LIMIT_DOCS,
-  RECIPES,
+  BLUEPRINTS,
   SCAN_MODE_DOCS,
   TRAIT_DOCS,
   type ApiEntry,
@@ -34,7 +34,7 @@ const NAV: readonly { key: string; label: string }[] = [
   { key: "builtins", label: "Built-ins" },
   { key: "ammo", label: "Ammo" },
   { key: "traits", label: "Traits" },
-  { key: "recipes", label: "Recipes" },
+  { key: "blueprints", label: "Blueprints" },
   { key: "limits", label: "Limits" },
 ];
 
@@ -52,6 +52,7 @@ export class ApiManual {
   readonly backdrop = el("div", "manual-backdrop hidden");
   private readonly content = el("div", "manual-content");
   private readonly sections = new Map<string, HTMLElement>();
+  private readonly navButtons = new Map<string, HTMLButtonElement>();
   private readonly cards = new Map<string, HTMLElement>();
   private readonly entryLocks = new Map<string, { entry: ApiEntry; slot: HTMLElement }>();
   private readonly chips: { node: HTMLElement; key: UnlockKey; label: string }[] = [];
@@ -68,7 +69,12 @@ export class ApiManual {
     head.append(el("div", "modal-title", "API MANUAL"), button("CLOSE", "manual-close", () => this.hooks.close(), "btn small"));
 
     const nav = el("nav", "manual-nav");
-    for (const n of NAV) nav.append(button(n.label, `manual-nav-${n.key}`, () => this.scrollToSection(n.key), "manual-nav-btn"));
+    for (const n of NAV) {
+      const b = button(n.label, `manual-nav-${n.key}`, () => this.scrollToSection(n.key), "manual-nav-btn");
+      this.navButtons.set(n.key, b);
+      nav.append(b);
+    }
+    this.content.addEventListener("scroll", () => this.markSection());
 
     this.buildSections();
     const body = el("div", "manual-body");
@@ -89,6 +95,19 @@ export class ApiManual {
     for (const b of this.insertButtons) b.classList.toggle("hidden", !canInsert);
     if (entryId && this.cards.has(entryId)) this.scrollToEntry(entryId);
     else this.content.scrollTop = 0;
+    this.markSection();
+  }
+
+  /** Highlights the chapter at the top of the view; at the very bottom, the last one. */
+  private markSection(): void {
+    const top = this.content.getBoundingClientRect().top + 40;
+    const atEnd = this.content.scrollTop + this.content.clientHeight >= this.content.scrollHeight - 2;
+    let current = NAV[0].key;
+    for (const n of NAV) {
+      const s = this.sections.get(n.key);
+      if (s && (s.getBoundingClientRect().top <= top || atEnd)) current = n.key;
+    }
+    for (const [key, b] of this.navButtons) b.classList.toggle("active", key === current);
   }
 
   close(): void {
@@ -178,8 +197,8 @@ export class ApiManual {
       this.table(["TRAIT", "EFFECT", "COUNTER"], TRAIT_DOCS.map((t) => [el("code", "man-code-inline", t.trait), t.effect, t.counter])),
     );
 
-    const recipes = section("recipes", label("recipes"));
-    for (const r of RECIPES) {
+    const blueprints = section("blueprints", label("blueprints"));
+    for (const r of BLUEPRINTS) {
       const card = el("div", "entry-card");
       const needs = el("div", "needs");
       needs.append(el("span", "needs-label", "NEEDS:"));
@@ -191,8 +210,8 @@ export class ApiManual {
           needs.append(node);
         }
       } else needs.append(el("span", "chip owned", "nothing"));
-      card.append(el("div", "recipe-name", r.name), needs, this.codeBlock(r.code));
-      recipes.append(card);
+      card.append(el("div", "blueprint-name", r.name), needs, this.codeBlock(r.code));
+      blueprints.append(card);
     }
 
     const limits = section("limits", label("limits"));

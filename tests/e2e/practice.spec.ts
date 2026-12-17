@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { skipWelcome } from "./helpers";
 import { DEFAULT_CODE } from "../../src/shared/codes";
 
 const PRINT_CODE = DEFAULT_CODE.replace("def action(turret, enemies):\n", "def action(turret, enemies):\n    print(\"PING\", len(enemies))\n");
@@ -47,6 +48,7 @@ test("wave report after a wave, hotkey list on ?", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await skipWelcome(page);
   await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-practice").click();
   await page.getByTestId("btn-practice-start").click();

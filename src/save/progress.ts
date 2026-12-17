@@ -151,6 +151,15 @@ export class ProgressStore {
     private readonly key = "codetd.progress",
   ) {}
 
+  /** False on a first launch: nothing has been saved yet. */
+  exists(): boolean {
+    try {
+      return this.storage.getItem(this.key) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   load(): Progress {
     try {
       const raw = this.storage.getItem(this.key);

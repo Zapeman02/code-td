@@ -13,6 +13,7 @@ test("endless record shows on the map and stats page, beating it celebrates", as
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
 
   await page.getByTestId("btn-world-menu").click();
+  await expect(page.getByTestId("menu")).toHaveClass(/solid/);
   await page.getByTestId("btn-stats").click();
   await expect(page.getByTestId("stats")).toContainText("WAVE 1");
   await expect(page.getByTestId("stats")).toContainText("84%");

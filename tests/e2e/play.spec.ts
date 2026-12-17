@@ -21,6 +21,7 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
 
   // The menu pauses the running wave; continue resumes it instead of reloading the save.
   await page.getByTestId("btn-menu").click();
+  await expect(page.getByTestId("menu")).not.toHaveClass(/solid/);
   await expect(page.getByTestId("btn-continue")).toContainText("FIRST LIGHT · WAVE 1");
   await page.waitForTimeout(4000);
   await expect(page.getByTestId("hud-water")).toHaveText("250");
