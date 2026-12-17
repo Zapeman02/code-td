@@ -92,42 +92,48 @@ function ridge(ctx: CanvasRenderingContext2D, d: string, color: string, alpha: n
   ctx.restore();
 }
 
-function tracePath(ctx: CanvasRenderingContext2D, pts: readonly { x: number; y: number }[]): void {
+type Pt = { x: number; y: number };
+
+const TRACK_OFFSET = 9;
+
+function tracePath(ctx: CanvasRenderingContext2D, pts: readonly Pt[]): void {
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
 }
 
+/** The line `side` px to the left of the path, using each point's averaged direction. */
+function offsetPath(pts: readonly Pt[], side: number): Pt[] {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: p.x - ((b.y - a.y) / len) * side, y: p.y + ((b.x - a.x) / len) * side };
+  });
+}
+
 function drawRoad(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  const path = new Path(map.path).points;
   ctx.lineJoin = "round";
   ctx.lineCap = "butt";
   ctx.globalAlpha = 0.9;
   ctx.strokeStyle = "#523a20";
   ctx.lineWidth = map.pathWidth + 12;
-  tracePath(ctx, map.path);
+  tracePath(ctx, path);
   ctx.stroke();
   ctx.globalAlpha = 1;
   ctx.strokeStyle = "#8a6436";
   ctx.lineWidth = map.pathWidth;
-  tracePath(ctx, map.path);
+  tracePath(ctx, path);
   ctx.stroke();
 
   ctx.globalAlpha = 0.8;
   ctx.strokeStyle = "#47311b";
   ctx.lineWidth = 3;
   ctx.setLineDash([3, 4]);
-  for (let i = 1; i < map.path.length; i++) {
-    const a = map.path[i - 1];
-    const b = map.path[i];
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const nx = -(b.y - a.y) / len;
-    const ny = (b.x - a.x) / len;
-    for (const side of [-9, 9]) {
-      ctx.beginPath();
-      ctx.moveTo(a.x + nx * side, a.y + ny * side);
-      ctx.lineTo(b.x + nx * side, b.y + ny * side);
-      ctx.stroke();
-    }
+  for (const side of [-TRACK_OFFSET, TRACK_OFFSET]) {
+    tracePath(ctx, offsetPath(path, side));
+    ctx.stroke();
   }
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;

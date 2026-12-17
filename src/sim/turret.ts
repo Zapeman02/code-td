@@ -17,9 +17,15 @@ export interface TurretStats {
   ability: AbilityDef | null;
   abilityCooldown: number;
   seesCamo: boolean;
+  salvo: number;
+  fuel: number;
+  /** Missile turn rate (deg/s) and speed multiplier both scale with this. */
+  agility: number;
 }
 
 const BASE_PELLETS = 5;
+/** Seconds a missile flies before it falls out of the sky. */
+export const MISSILE_FUEL = 3.5;
 
 export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
   const s: TurretStats = {
@@ -35,6 +41,9 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     ability: null,
     abilityCooldown: 0,
     seesCamo: false,
+    salvo: 1,
+    fuel: MISSILE_FUEL,
+    agility: 1,
   };
   let abilityCooldownMul = 1;
   for (const up of ownedTiers(def, tiers)) {
@@ -51,6 +60,9 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     if (m.clusterAdd !== undefined) s.cluster += m.clusterAdd;
     if (m.abilityCooldownMul !== undefined) abilityCooldownMul *= m.abilityCooldownMul;
     if (m.camoSight) s.seesCamo = true;
+    if (m.salvoAdd !== undefined) s.salvo += m.salvoAdd;
+    if (m.fuelMul !== undefined) s.fuel *= m.fuelMul;
+    if (m.agilityMul !== undefined) s.agility *= m.agilityMul;
   }
   if (s.ability) s.abilityCooldown = s.ability.cooldown * abilityCooldownMul;
   return s;

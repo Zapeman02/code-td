@@ -133,6 +133,12 @@ const BASE_DRAW: Record<TurretType, Draw> = {
     circle(ctx, 12, "#6f9aa0", "#16110d");
     circle(ctx, 5, "#c9e3e6");
   },
+  missile: (ctx) => {
+    shadow(ctx, 27);
+    box(ctx, -23, -23, 46, 46, "#4a4a36", "#16110d", 2);
+    hatch(ctx, -23, 13, 46, 10);
+    for (const [x, y] of [[-17, -17], [17, -17], [-17, 7], [17, 7]]) rivet(ctx, x, y);
+  },
 };
 
 type HeadDraw = (ctx: CanvasRenderingContext2D, a: number, b: number) => void;
@@ -156,6 +162,8 @@ export function barrelLength(type: TurretType, tiers: Tiers): number {
       return a >= 1 ? 68 : 62;
     case "cryo":
       return a >= 2 ? 42 : 34;
+    case "missile":
+      return 30;
   }
 }
 
@@ -240,6 +248,23 @@ const HEAD_DRAW: Record<TurretType, HeadDraw> = {
       ctx.arc(0, 0, tank + 4, 0, Math.PI * 2);
       ctx.stroke();
     }
+  },
+  // A: Big warhead → Twin pods → Swarm. B: Long burn → Agile fins → Shaped charge.
+  missile: (ctx, a, b) => {
+    const tubes = a >= 3 ? 4 : a >= 2 ? 2 : 1;
+    const h = tubes === 4 ? 32 : tubes === 2 ? 24 : 16;
+    if (b >= 1) for (const y of [-h / 2 - 7, h / 2 + 1]) box(ctx, -12, y, 18, 6, "#c9a46a", "#16110d", 1);
+    box(ctx, -16, -h / 2, 46, h, "#8a6a3a", "#16110d", 2);
+    box(ctx, -16, -h / 2, 10, h, "#5a4428", "#16110d", 1);
+    const pitch = h / tubes;
+    for (let i = 0; i < tubes; i++) {
+      const y = -h / 2 + pitch * i + pitch / 2;
+      dot(ctx, 30, y, pitch / 2 - 1.5, "#0e0b09", "#2a2420", 1);
+      dot(ctx, 30, y, Math.max(1.5, pitch / 2 - 4), a >= 1 ? "#e0643a" : "#d9cfbd");
+      if (b >= 2) polygon(ctx, [8, y, 2, y - pitch / 2 + 1, 2, y + pitch / 2 - 1], "#8a7a68", "#16110d", 1);
+    }
+    if (b >= 3) box(ctx, 22, -h / 2 - 2, 4, h + 4, "#e0643a", "#16110d", 1);
+    box(ctx, -8, -5, 10, 10, "#3a3530", "#0e0b09");
   },
 };
 

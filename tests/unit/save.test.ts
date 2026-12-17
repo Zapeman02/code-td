@@ -124,9 +124,9 @@ describe("SaveStore", () => {
 describe("SettingsStore", () => {
   it("defaults and roundtrips", () => {
     const store = new SettingsStore(memoryStorage());
-    expect(store.load()).toEqual({ speed: 1, showAllCones: false });
-    store.write({ speed: 3, showAllCones: true });
-    expect(store.load()).toEqual({ speed: 3, showAllCones: true });
+    expect(store.load()).toEqual({ speed: 1, showAllCones: false, sound: { master: 0.8, music: 0.5, sfx: 0.7, muted: false } });
+    store.write({ speed: 3, showAllCones: true, sound: { master: 0.5, music: 0.1, sfx: 0.25, muted: true } });
+    expect(store.load()).toEqual({ speed: 3, showAllCones: true, sound: { master: 0.5, music: 0.1, sfx: 0.25, muted: true } });
   });
 });
 

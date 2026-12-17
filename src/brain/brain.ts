@@ -1,4 +1,4 @@
-import type { AbilityId, Ammo, ScanMode, TurretType, UnlockKey } from "../shared/codes";
+import type { Ammo, HookId, ScanMode, TurretType, UnlockKey } from "../shared/codes";
 
 export interface Point {
   x: number;
@@ -35,8 +35,10 @@ export interface DecisionRequest {
   cooling: number;
   /** Upgrade tier reached on each path. */
   tiers: readonly [number, number];
-  /** Set: call on_<hook>(turret, enemies) instead of action(). */
-  hook: AbilityId | null;
+  /** Set: call on_<hook>(turret, enemies), or guide(missile, enemies), instead of action(). */
+  hook: HookId | null;
+  /** guide only: the missile being steered (x, y and angle above are the missile's). */
+  missile?: { id: number; fuel: number };
   /** Visible enemies sorted by pathDist descending (first = closest to exit). Global abilities see the whole map. */
   enemies: DecisionEnemy[];
 }
@@ -53,7 +55,7 @@ export interface Decision {
   turretId: number;
   action: Action;
   /** The hook this decision answers, null for action(). */
-  hook: AbilityId | null;
+  hook: HookId | null;
   /** CPU ops used by this call. */
   ops: number;
 }

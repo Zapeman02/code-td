@@ -82,6 +82,30 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     notes: ["Return None to hold the ability; the hook is asked again 0.5 s later.", "Shotgun: pellets go to the target and the enemies within 70 px of it."],
   },
   {
+    id: "guide",
+    group: "entry",
+    label: "guide(missile, enemies)",
+    signature: "def guide(missile, enemies):",
+    summary: "Missile pod: steer each missile in flight.",
+    description:
+      "Called about 5 times a second for every missile in the air. Return fire(e) to home in on an enemy or fire_at(x, y) to fly to a point and go off there. Return None to keep the current course. Without guide() a missile chases its launch target, and when that dies it switches to the enemy furthest along the road. A missile explodes when it passes close to any enemy, and falls harmlessly when its fuel runs out.",
+    params: [
+      { name: "missile", type: "Missile", description: "missile.x, missile.y, missile.angle (heading in degrees), missile.fuel (seconds left), missile.id." },
+      { name: "enemies", type: "list[Enemy]", description: "Every enemy on the map; enemies[0] is furthest along the road. distance is measured from the missile." },
+    ],
+    returns: "fire(...) | fire_at(...) | None",
+    examples: [
+      `def guide(missile, enemies):
+    return fire(enemies[0])`,
+      `def guide(missile, enemies):
+    # go for the closest enemy to the missile
+    e = min(enemies, key=lambda e: e.distance)
+    return fire(e)`,
+    ],
+    notes: ["distance needs the Tracking unlock, like in action().", "The pod launches with fire(e) in action() as usual."],
+    unlock: "missile",
+  },
+  {
     id: "fire",
     group: "actions",
     label: "fire(target, ammo, rate)",

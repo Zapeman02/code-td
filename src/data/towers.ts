@@ -1,6 +1,6 @@
-import type { AbilityId, Ammo, TurretType } from "../shared/codes";
+import type { AbilityId, Ammo, TurretType, UnlockKey } from "../shared/codes";
 
-export type ProjectileKind = "bullet" | "shell" | "hitscan" | "frost";
+export type ProjectileKind = "bullet" | "shell" | "hitscan" | "frost" | "missile";
 
 export interface UpgradeMods {
   damageAdd?: number;
@@ -17,6 +17,12 @@ export interface UpgradeMods {
   abilityCooldownMul?: number;
   /** Sees camo enemies without the Radar unlock. */
   camoSight?: boolean;
+  /** Missiles launched per shot. */
+  salvoAdd?: number;
+  /** Missile flight time. */
+  fuelMul?: number;
+  /** Missile turn rate and speed. */
+  agilityMul?: number;
 }
 
 export interface AbilityDef {
@@ -78,6 +84,8 @@ export interface TurretDef {
   slowDuration: number;
   ammo: readonly Ammo[];
   paths: readonly [UpgradePath, UpgradePath];
+  /** Can't be built until this unlock is earned. */
+  unlock?: UnlockKey;
 }
 
 export const MAX_HEAT = 100;
@@ -285,6 +293,42 @@ export const TURRETS: Record<TurretType, TurretDef> = {
           tier("wide_nozzle", "Wide nozzle", 200, 1, "+15% range.", { rangeMul: 1.15 }),
           tier("fast_pump", "Fast pump", 400, 1, "Sprays 30% faster.", { cooldownMul: 0.7 }),
           tier("flash_freeze", "Flash freeze", 800, 1, "Slows last twice as long.", { slowDurationMul: 2 }),
+        ],
+      },
+    ],
+  },
+  missile: {
+    type: "missile",
+    name: "Missile pod",
+    description: "Launches homing missiles. Steer them in flight with guide(missile, enemies).",
+    cost: 500,
+    damage: 5,
+    cooldown: 1.6,
+    baseRange: 150,
+    turnSpeed: 150,
+    heatPerShot: 18,
+    projectile: "missile",
+    projectileSpeed: 200,
+    splashRadius: 32,
+    slowFactor: 1,
+    slowDuration: 0,
+    ammo: ["normal", "explosive"],
+    unlock: "missile",
+    paths: [
+      {
+        name: "Payload",
+        tiers: [
+          tier("big_warhead", "Big warhead", 300, 1, "+3 damage.", { damageAdd: 3 }),
+          tier("twin_pods", "Twin pods", 600, 1, "Launches 2 missiles per shot.", { salvoAdd: 1 }),
+          tier("swarm", "Swarm", 1200, 1, "Launches 4 missiles per shot.", { salvoAdd: 2 }),
+        ],
+      },
+      {
+        name: "Guidance",
+        tiers: [
+          tier("long_burn", "Long burn", 250, 1, "Missiles fly 60% longer, +20% launch range.", { fuelMul: 1.6, rangeMul: 1.2 }),
+          tier("agile_fins", "Agile fins", 500, 1, "Missiles turn and fly 40% faster, pod reloads 25% faster.", { agilityMul: 1.4, cooldownMul: 0.75 }),
+          tier("shaped_charge", "Shaped charge", 1000, 1, "+50% blast radius, +3 damage.", { splashMul: 1.5, damageAdd: 3 }),
         ],
       },
     ],

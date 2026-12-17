@@ -37,6 +37,7 @@ export class WorldMap {
   private readonly total = el("div", "world-total");
   private readonly endlessBtn: HTMLButtonElement;
   private readonly workshopBtn: HTMLButtonElement;
+  private readonly nextArea = el("button", "area-arrow");
   private readonly previews = new Map<number, string>();
   private progress: Progress | null = null;
   private selected: LevelDef = LEVELS[0];
@@ -58,7 +59,9 @@ export class WorldMap {
       button("MENU", "btn-world-menu", () => this.actions.menu()),
     );
     head.append(title, right);
-    this.root.append(this.trail(), this.nodes, head, this.card);
+    this.nextArea.dataset.testid = "btn-next-area";
+    this.nextArea.disabled = true;
+    this.root.append(this.trail(), this.nodes, head, this.card, this.nextArea);
     stage.append(this.root);
   }
 
@@ -77,11 +80,23 @@ export class WorldMap {
     this.endlessBtn.title = this.endlessBtn.disabled ? "Clear the first level to unlock" : "Endless waves on the Dust Road";
     this.renderNodes();
     this.renderCard();
+    this.renderNextArea(progress);
     this.root.classList.remove("hidden");
   }
 
   close(): void {
     this.root.classList.add("hidden");
+  }
+
+  /** Chapter 2 arrow: locked until every level in this area is cleared. */
+  private renderNextArea(progress: Progress): void {
+    const done = LEVELS.every((l) => isCleared(progress, l.id));
+    this.nextArea.classList.toggle("locked", !done);
+    this.nextArea.title = done ? "Area 2 · coming soon" : "Clear every level to unlock area 2";
+    this.nextArea.replaceChildren(
+      done ? el("span", "area-arrow-icon", "▶") : padlockIcon(22),
+      el("span", "area-arrow-label", done ? "AREA 2 · SOON" : "AREA 2"),
+    );
   }
 
   private trail(): SVGSVGElement {

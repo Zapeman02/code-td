@@ -1,13 +1,14 @@
 import { button, el } from "./dom";
 
 const KEYS: readonly [string, string][] = [
-  ["Q W E R", "Pick gunner / cannon / sniper / cryo"],
+  ["Q W E R T", "Pick gunner / cannon / sniper / cryo / missile"],
   ["SHIFT + CLICK", "Place and keep placing"],
   ["RIGHT-CLICK", "Cancel placing or moving"],
   ["SPACE", "Start wave / resume"],
   ["1 2 3", "Game speed"],
   ["V", "Show all scan cones"],
   ["M", "Manual"],
+  ["S", "Sound on / off"],
   ["ESC", "Close / deselect"],
   ["F3", "Performance overlay"],
   ["?", "This list"],

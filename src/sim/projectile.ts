@@ -19,4 +19,19 @@ export interface Projectile {
   /** Shells only: bomblets dropped on impact. */
   cluster: number;
   owner: Turret | null;
+  /** Missiles only. */
+  missile?: MissileState;
+}
+
+export interface MissileState {
+  id: number;
+  /** Degrees. */
+  heading: number;
+  /** Degrees per second. */
+  turnRate: number;
+  fuel: number;
+  /** Seconds until guide() is asked again. */
+  guideLeft: number;
+  /** Steering toward a point instead of an enemy. */
+  point: boolean;
 }

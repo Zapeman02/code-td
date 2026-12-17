@@ -203,6 +203,18 @@ describe("PyBrain", () => {
       expect(bad.logs[0].text).toContain("on_shotgun() must return");
     });
 
+    it("steers missiles with guide(missile, enemies)", () => {
+      const src = `${DEFAULT_CODE}\ndef guide(missile, enemies):\n    print(missile.id, round(missile.fuel, 1), missile.x)\n    return fire(enemies[-1])\n`;
+      expect(brain.install(1, src, 1000)).toEqual([]);
+      const req = { ...request(1, [enemy(7), enemy(8)]), type: "missile" as const, x: 42, hook: "guide" as const, missile: { id: 5, fuel: 2.25 } };
+      const { decisions, logs } = brain.decide([req]);
+      expect(decisions[0].hook).toBe("guide");
+      expect(decisions[0].action).toMatchObject({ kind: "fire", target: { enemyId: 8 } });
+      expect(logs[0].text).toBe("5 2.2 42.0");
+      expect(brain.validate(`${DEFAULT_CODE}\ndef guide(m):\n    pass\n`).errors[0].message).toContain("def guide(missile, enemies):");
+      expect(brain.validate(`${DEFAULT_CODE}\ndef guide(missile, enemies):\n    return None\n`).lines).toBeGreaterThan(brain.validate(DEFAULT_CODE).lines);
+    });
+
     it("turret.has() reflects bought tiers", () => {
       const src = 'def action(turret, enemies):\n    print(turret.has("twin_feed"), turret.has("shotgun"), turret.has("heavy_rounds"), turret.level)\n    return wait(1)\n';
       expect(brain.install(1, src, 1000)).toEqual([]);

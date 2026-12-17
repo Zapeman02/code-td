@@ -126,3 +126,17 @@ TypeScript, Vite, Canvas 2D, Web Worker (simulation + Pyodide), CodeMirror 6, Vi
 - Each new enemy/mechanic/API introduced once, in context, the first time it appears; deeper info in the manual.
 - Clear feedback: floating damage/water numbers, leak shake + sound, boss health bars.
 - Fix what Bloons gets wrong: list hotkeys in-game, show DPS and per-wave stats in the turret panel.
+
+## Credits
+
+All music and sound effects are CC0 (public domain). Thanks to the creators:
+
+### Music
+- "Menu Music" by **mrpoly**, [opengameart.org/content/menu-music](https://opengameart.org/content/menu-music)
+
+### Sound effects
+- **Kenney** ([kenney.nl](https://kenney.nl)): Sci-Fi Sounds, Interface Sounds and 63 Digital Sound Effects
+- **SubspaceAudio** (Juhani Junkala): [The Essential Retro Video Game Sound Effects Collection](https://opengameart.org/content/512-sound-effects-8-bit-style)
+- **rubberduck**: [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx)
+
+The sound effects are trimmed, faded and filtered for the game.

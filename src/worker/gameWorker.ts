@@ -107,7 +107,7 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
     projectiles[o++] = PROJECTILE_KINDS.indexOf(p.kind as (typeof PROJECTILE_KINDS)[number]);
     projectiles[o++] = p.x;
     projectiles[o++] = p.y;
-    projectiles[o++] = angleTo(p.x, p.y, p.tx, p.ty);
+    projectiles[o++] = p.missile?.heading ?? angleTo(p.x, p.y, p.tx, p.ty);
   }
 
   const effects = new Float32Array(w.effects.length * EFFECT_STRIDE);

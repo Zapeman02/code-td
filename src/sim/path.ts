@@ -1,16 +1,42 @@
 import type { MapDef } from "../data/maps";
 import { distToSegment } from "./geometry";
 
+type Pt = { x: number; y: number };
+
+const CORNER_RADIUS = 34;
+const CORNER_STEPS = 10;
+
+/** Path with each corner replaced by a sampled quadratic curve, so the road bends and enemies drive the same curve. */
+export function roundedPath(pts: readonly Pt[]): Pt[] {
+  const out: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const la = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const lc = Math.hypot(c.x - b.x, c.y - b.y) || 1;
+    const r = Math.min(CORNER_RADIUS, la / 2, lc / 2);
+    const p0 = { x: b.x + ((a.x - b.x) / la) * r, y: b.y + ((a.y - b.y) / la) * r };
+    const p2 = { x: b.x + ((c.x - b.x) / lc) * r, y: b.y + ((c.y - b.y) / lc) * r };
+    for (let k = 0; k <= CORNER_STEPS; k++) {
+      const t = k / CORNER_STEPS;
+      const u = 1 - t;
+      out.push({ x: u * u * p0.x + 2 * u * t * b.x + t * t * p2.x, y: u * u * p0.y + 2 * u * t * b.y + t * t * p2.y });
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
 export class Path {
   readonly points: MapDef["path"];
   readonly length: number;
   private readonly cumulative: number[] = [0];
 
   constructor(points: MapDef["path"]) {
-    this.points = points;
+    this.points = roundedPath(points);
+    const pts = this.points;
     let total = 0;
-    for (let i = 1; i < points.length; i++) {
-      total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    for (let i = 1; i < pts.length; i++) {
+      total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
       this.cumulative.push(total);
     }
     this.length = total;

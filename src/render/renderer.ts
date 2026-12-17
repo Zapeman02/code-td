@@ -298,6 +298,8 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(x, y, 4, 0, Math.PI * 2);
         ctx.fill();
+      } else if (kind === 3) {
+        this.drawMissile(x, y, buf[i + 3] * DEG);
       } else {
         ctx.fillStyle = "#cfe6ee";
         ctx.beginPath();
@@ -305,6 +307,34 @@ export class Renderer {
         ctx.fill();
       }
     }
+  }
+
+  private drawMissile(x: number, y: number, a: number): void {
+    const ctx = this.ctx;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const flame = 5 + Math.random() * 4;
+    ctx.fillStyle = "rgba(200,190,170,0.25)";
+    ctx.beginPath();
+    ctx.arc(x - c * 14, y - s * 14, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffb547";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - c * 6, y - s * 6);
+    ctx.lineTo(x - c * (6 + flame), y - s * (6 + flame));
+    ctx.stroke();
+    ctx.strokeStyle = "#d9cfbd";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x - c * 6, y - s * 6);
+    ctx.lineTo(x + c * 6, y + s * 6);
+    ctx.stroke();
+    ctx.fillStyle = "#a4441c";
+    ctx.beginPath();
+    ctx.arc(x + c * 6, y + s * 6, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawEffects(now: number): void {

@@ -15,6 +15,7 @@ export interface OverlayActions {
   nextLevel(): void;
   worldMap(): void;
   tutorial(): void;
+  settings(): void;
 }
 
 export interface SavedRun {
@@ -82,6 +83,7 @@ export class Overlays {
         this.actions.tutorial();
       }),
     );
+    buttons.append(button("SETTINGS", "btn-settings", () => this.actions.settings()));
     const help = el("div", "menu-help");
     help.append(
       el("div", undefined, "PLACE TURRETS ON THE WASTELAND, AWAY FROM THE ROAD."),

@@ -89,6 +89,14 @@ const BOMBLET_DISTANCE = 35;
 const BOMBLET_SPLASH = 22;
 const BOMBLET_DAMAGE_MUL = 0.5;
 const BOMBLET_SPEED = 200;
+/** Missiles turn this many degrees per second (before Agile fins). */
+const MISSILE_TURN = 220;
+/** Seconds between guide() calls for one missile. */
+const GUIDE_INTERVAL = 0.2;
+/** A missile goes off when it passes this close to an enemy's edge. */
+const MISSILE_FUSE = 6;
+/** Degrees between missiles of one salvo at launch. */
+const SALVO_SPREAD = 18;
 
 export const moveCost = (type: TurretType): number => Math.round(TURRETS[type].cost * MOVE_COST_RATIO);
 
@@ -146,6 +154,7 @@ export class World {
   private readonly hookEnemies = new Map<number, Enemy[]>();
   private nextEnemyId = 1;
   private nextTurretId = 1;
+  private nextMissileId = 1;
   private spawner: Spawner | null = null;
   private autoStartLeft = -1;
   private readonly enemyById = new Map<number, Enemy>();
@@ -163,7 +172,7 @@ export class World {
     this.water = level.startWater;
     this.hull = level.startHull;
     this.unlocks = new Set(unlocks);
-    brain.setPath(this.map.path);
+    brain.setPath(this.path.points);
     brain.setUnlocks(this.unlocks);
   }
 
@@ -182,6 +191,7 @@ export class World {
   placeTurret(type: TurretType, x: number, y: number): CommandResult & { turretId?: number } {
     if (!this.canPlace(type, x, y)) return fail("Can't build here");
     const def = TURRETS[type];
+    if (def.unlock && !this.unlocks.has(def.unlock) && !this.practice) return fail(`${def.name} isn't unlocked yet`);
     if (this.water < def.cost) return fail("Not enough water");
     const turret = new Turret(this.nextTurretId++, def, x, y);
     this.water -= def.cost;
@@ -644,7 +654,103 @@ export class World {
       case "shell":
         this.fireShell(t, ax, ay, ammo);
         break;
+      case "missile":
+        this.launchMissiles(t, target, ax, ay, ammo);
+        break;
     }
+  }
+
+  private launchMissiles(t: Turret, target: Enemy | null, x: number, y: number, ammo: Ammo): void {
+    const s = t.stats;
+    for (let i = 0; i < s.salvo; i++) {
+      this.projectiles.push({
+        kind: "missile",
+        x: t.x,
+        y: t.y,
+        tx: x,
+        ty: y,
+        targetId: target?.id ?? -1,
+        speed: t.def.projectileSpeed * s.agility,
+        damage: s.damage,
+        ammo,
+        splashRadius: s.splashRadius,
+        slowFactor: 1,
+        slowDuration: 0,
+        alive: true,
+        cluster: 0,
+        owner: t,
+        missile: {
+          id: this.nextMissileId++,
+          heading: normAngle(t.angle + (i - (s.salvo - 1) / 2) * SALVO_SPREAD),
+          turnRate: MISSILE_TURN * s.agility,
+          fuel: s.fuel,
+          guideLeft: GUIDE_INTERVAL,
+          point: target === null,
+        },
+      });
+    }
+  }
+
+  /** Enemies anywhere on the map a turret's code may pick, first = furthest along the road. */
+  private globalTargets(t: Turret): Enemy[] {
+    const sees = this.unlocks.has("radar") || t.stats.seesCamo;
+    return this.enemies.filter((e) => e.alive && (sees || !e.has("camo"))).sort((a, b) => b.dist - a.dist);
+  }
+
+  private updateMissile(p: Projectile): void {
+    const m = p.missile;
+    if (!m) return;
+    m.guideLeft -= DT;
+    m.fuel -= DT;
+    const target = p.targetId >= 0 ? this.enemyById.get(p.targetId) : undefined;
+    if (target?.alive) {
+      p.tx = target.x;
+      p.ty = target.y;
+    } else if (!m.point && p.owner) {
+      const next = this.globalTargets(p.owner)[0];
+      if (next) {
+        p.targetId = next.id;
+        p.tx = next.x;
+        p.ty = next.y;
+      }
+    }
+    m.heading = rotateToward(m.heading, angleTo(p.x, p.y, p.tx, p.ty), m.turnRate * DT);
+    const step = p.speed * DT;
+    const a = (m.heading * Math.PI) / 180;
+    p.x += Math.cos(a) * step;
+    p.y += Math.sin(a) * step;
+
+    const near = this.enemies.find((e) => e.alive && distSq(e.x, e.y, p.x, p.y) <= (e.def.radius + MISSILE_FUSE) ** 2);
+    const atPoint = m.point && distSq(p.x, p.y, p.tx, p.ty) <= step * step;
+    if (near || atPoint) {
+      this.stats.shots++;
+      if (!this.detonate(p)) this.stats.misses++;
+    } else if (m.fuel <= 0) {
+      this.stats.shots++;
+      this.stats.misses++;
+      p.alive = false;
+      this.projectilesDirty = true;
+      this.effects.push({ kind: "impact", x1: p.x, y1: p.y, x2: p.x, y2: p.y });
+    }
+  }
+
+  /** Splash damage where the projectile is; true if it hit anything. */
+  private detonate(p: Projectile): boolean {
+    p.alive = false;
+    this.projectilesDirty = true;
+    let hit = false;
+    const count = this.enemies.length;
+    for (let i = 0; i < count; i++) {
+      const e = this.enemies[i];
+      if (!e.alive) continue;
+      const reach = p.splashRadius + e.def.radius;
+      if (distSq(e.x, e.y, p.x, p.y) <= reach * reach) {
+        this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
+        hit = true;
+      }
+    }
+    this.effects.push({ kind: "explosion", x1: p.x, y1: p.y, x2: p.splashRadius, y2: 0 });
+    return hit;
   }
 
   private fireShell(t: Turret, x: number, y: number, ammo: Ammo): void {
@@ -723,6 +829,10 @@ export class World {
 
   private updateProjectile(p: Projectile): void {
     if (!p.alive) return;
+    if (p.missile) {
+      this.updateMissile(p);
+      return;
+    }
     const target = p.targetId >= 0 ? this.enemyById.get(p.targetId) : undefined;
     if (target?.alive) {
       p.tx = target.x;
@@ -743,19 +853,7 @@ export class World {
     this.projectilesDirty = true;
     this.stats.shots++;
     if (p.kind === "shell") {
-      const count = this.enemies.length;
-      let hit = false;
-      for (let i = 0; i < count; i++) {
-        const e = this.enemies[i];
-        if (!e.alive) continue;
-        const reach = p.splashRadius + e.def.radius;
-        if (distSq(e.x, e.y, p.tx, p.ty) <= reach * reach) {
-          this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
-          hit = true;
-        }
-      }
-      if (!hit) this.stats.misses++;
-      this.effects.push({ kind: "explosion", x1: p.tx, y1: p.ty, x2: p.splashRadius, y2: 0 });
+      if (!this.detonate(p)) this.stats.misses++;
       if (p.cluster > 0) this.dropBomblets(p);
     } else if (target?.alive) {
       this.hitEnemy(target, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
@@ -798,7 +896,8 @@ export class World {
     }
   }
 
-  private decisionEnemy(e: Enemy, t: Turret): DecisionEnemy {
+  /** `from` is the turret, or the missile for guide(). */
+  private decisionEnemy(e: Enemy, t: { x: number; y: number }): DecisionEnemy {
     return {
       id: e.id,
       hp: e.hp,
@@ -830,9 +929,7 @@ export class World {
 
   /** Enemies an ability hook may target, first = furthest along the road. */
   private abilityTargets(t: Turret, ability: AbilityDef): Enemy[] {
-    const radar = this.unlocks.has("radar");
-    const pool = ability.global ? this.enemies.filter((e) => e.alive && (radar || !e.has("camo"))) : t.visible.filter((e) => e.alive);
-    return pool.sort((a, b) => b.dist - a.dist);
+    return ability.global ? this.globalTargets(t) : t.visible.filter((e) => e.alive).sort((a, b) => b.dist - a.dist);
   }
 
   private runDecisions(): void {
@@ -852,6 +949,25 @@ export class World {
         requests.push(this.request(t, t.visible.filter((e) => e.alive).sort((a, b) => b.dist - a.dist), null));
       }
     }
+    const guided = new Map<number, { missile: Projectile; targets: Enemy[] }>();
+    for (const p of this.projectiles) {
+      const m = p.missile;
+      const owner = p.owner;
+      if (!m || !p.alive || !owner || m.guideLeft > 0 || !this.turrets.includes(owner)) continue;
+      m.guideLeft = GUIDE_INTERVAL;
+      const targets = this.globalTargets(owner);
+      if (targets.length === 0) continue;
+      guided.set(requests.length, { missile: p, targets });
+      requests.push({
+        ...this.request(owner, targets, null),
+        x: p.x,
+        y: p.y,
+        angle: m.heading,
+        hook: "guide",
+        missile: { id: m.id, fuel: m.fuel },
+        enemies: targets.map((e) => this.decisionEnemy(e, p)),
+      });
+    }
     if (requests.length === 0) return;
     const tick = this.tick;
     if (this.practice) for (const request of requests) this.lastRequests.set(request.turretId, { tick, request });
@@ -859,9 +975,13 @@ export class World {
     for (const l of result.logs) l.tick = tick;
     this.logs.push(...result.logs);
     for (const l of result.logs) if (l.level === "error") this.pauseOnError(l.turretId, l.text);
+    result.decisions.forEach((d, i) => {
+      const g = guided.get(i);
+      if (g) this.applyGuide(g.missile, d.action, g.targets);
+    });
     for (const d of result.decisions) {
       const t = this.getTurret(d.turretId);
-      if (!t) continue;
+      if (!t || d.hook === "guide") continue;
       if (d.hook) {
         this.applyHook(t, d.action);
         continue;
@@ -871,6 +991,27 @@ export class World {
       t.firedThisAction = false;
       t.lastOps = d.ops;
       this.applyAction(t, d.action);
+    }
+  }
+
+  /** guide()'s answer: a new enemy or point to home in on; anything else keeps the course. */
+  private applyGuide(p: Projectile, a: Action, targets: Enemy[]): void {
+    const m = p.missile;
+    if (!m || !p.alive || a.kind !== "fire") return;
+    if ("enemyId" in a.target) {
+      const id = a.target.enemyId;
+      const e = targets.find((x) => x.id === id && x.alive);
+      if (!e) {
+        if (p.owner) this.logs.push({ turretId: p.owner.id, level: "warn", text: `guide(): target #${id} is gone, kept course` });
+        return;
+      }
+      p.targetId = e.id;
+      m.point = false;
+    } else if (Number.isFinite(a.target.x) && Number.isFinite(a.target.y)) {
+      p.targetId = -1;
+      p.tx = a.target.x;
+      p.ty = a.target.y;
+      m.point = true;
     }
   }
 

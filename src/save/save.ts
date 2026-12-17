@@ -33,9 +33,18 @@ export class SaveStore {
 export interface Settings {
   speed: Speed;
   showAllCones: boolean;
+  sound: SoundLevels;
 }
 
-const DEFAULT_SETTINGS: Settings = { speed: 1, showAllCones: false };
+/** Each level is 0..1; music and sfx are scaled by master. */
+export interface SoundLevels {
+  master: number;
+  music: number;
+  sfx: number;
+  muted: boolean;
+}
+
+const DEFAULT_SETTINGS: Settings = { speed: 1, showAllCones: false, sound: { master: 0.8, music: 0.5, sfx: 0.7, muted: false } };
 
 export class SettingsStore {
   constructor(
@@ -49,7 +58,11 @@ export class SettingsStore {
       if (!raw) return { ...DEFAULT_SETTINGS };
       const d = JSON.parse(raw) as Partial<Record<keyof Settings, unknown>>;
       const speed = d.speed === 1 || d.speed === 2 || d.speed === 3 ? d.speed : DEFAULT_SETTINGS.speed;
-      return { speed, showAllCones: d.showAllCones === true };
+      const s = (typeof d.sound === "object" && d.sound !== null ? d.sound : {}) as Record<string, unknown>;
+      const def = DEFAULT_SETTINGS.sound;
+      const level = (v: unknown, fallback: number): number => (typeof v === "number" && v >= 0 && v <= 1 ? v : fallback);
+      const sound = { master: level(s.master, def.master), music: level(s.music, def.music), sfx: level(s.sfx, def.sfx), muted: s.muted === true };
+      return { speed, showAllCones: d.showAllCones === true, sound };
     } catch {
       return { ...DEFAULT_SETTINGS };
     }

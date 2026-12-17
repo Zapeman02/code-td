@@ -137,9 +137,13 @@ describe("workshop", () => {
     return p;
   };
 
-  it("costs exactly the stars the campaign gives", () => {
-    const all = TURRET_TYPES.flatMap((t) => TURRETS[t].paths.flatMap((p) => p.tiers.map((x) => x.stars)));
+  it("chapter 1 turrets cost exactly the stars the campaign gives", () => {
+    const all = TURRET_TYPES.filter((t) => !TURRETS[t].unlock).flatMap((t) => TURRETS[t].paths.flatMap((p) => p.tiers.map((x) => x.stars)));
     expect(all.reduce((a, b) => a + b, 0)).toBe(LEVELS.length * 3);
+  });
+
+  it("keeps chapter 2 turrets locked in the workshop", () => {
+    expect(tierLock(withStars(3), "missile", 0, 0)).toBe("Unlocks in chapter 2");
   });
 
   it("spends stars tier by tier", () => {

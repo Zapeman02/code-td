@@ -23,15 +23,19 @@ export type Ammo = (typeof AMMO_TYPES)[number];
 export const SCAN_MODES = ["spin", "sweep", "hold"] as const;
 export type ScanMode = (typeof SCAN_MODES)[number];
 
-export const UNLOCK_KEYS = ["health", "traits", "tracking", "thermal", "memory", "radar", "predictor"] as const;
+export const UNLOCK_KEYS = ["health", "traits", "tracking", "thermal", "memory", "radar", "predictor", "missile"] as const;
 export type UnlockKey = (typeof UNLOCK_KEYS)[number];
 
-export const TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"] as const;
+export const TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo", "missile"] as const;
 export type TurretType = (typeof TURRET_TYPES)[number];
 
 /** Upgrade abilities with a code hook: on_<id>(turret, enemies). Order must match HOOKS in runtime.py. */
 export const ABILITY_IDS = ["shotgun", "mortar"] as const;
 export type AbilityId = (typeof ABILITY_IDS)[number];
+
+/** Every hook Python can be asked to run; "guide" steers one missile. Order must match HOOKS in runtime.py. */
+export const HOOK_IDS = [...ABILITY_IDS, "guide"] as const;
+export type HookId = (typeof HOOK_IDS)[number];
 
 export const ENEMY_TYPES = ["basic", "fast", "armored", "shielded", "splitter", "camo", "regen", "boss"] as const;
 export type EnemyType = (typeof ENEMY_TYPES)[number];

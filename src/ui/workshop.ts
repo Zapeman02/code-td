@@ -10,10 +10,16 @@ export interface WorkshopActions {
 }
 
 /** Spend stars on upgrade tiers: one tree per turret, two paths of three tiers. */
+/** Turrets per page; the arrows flip to the next chapter's turrets. */
+const PAGE_SIZE = 4;
+
 export class Workshop {
   private readonly root = el("div", "screen workshop hidden");
   private readonly stars = el("div", "world-total");
   private readonly grid = el("div", "ws-grid");
+  private readonly pageText = el("div", "ws-page");
+  private page = 0;
+  private progress: Progress | null = null;
 
   constructor(stage: HTMLElement, private readonly actions: WorkshopActions) {
     this.root.dataset.testid = "workshop";
@@ -24,7 +30,9 @@ export class Workshop {
     right.append(this.stars, button("WORLD MAP", "btn-workshop-back", () => this.actions.back()));
     head.append(title, right);
     const hint = el("div", "ws-hint", "Unlocked tiers can be bought with water on any turret in a level. A turret can take tier 1 on both paths, then specializes in one.");
-    this.root.append(head, this.grid, hint);
+    const prev = button("◀", "ws-prev", () => this.turn(-1), "ws-arrow left");
+    const next = button("▶", "ws-next", () => this.turn(1), "ws-arrow right");
+    this.root.append(head, prev, this.grid, next, this.pageText, hint);
     stage.append(this.root);
   }
 
@@ -44,7 +52,17 @@ export class Workshop {
   render(p: Progress): void {
     this.stars.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${starsAvailable(p)} AVAILABLE`));
     this.stars.dataset.testid = "workshop-stars";
-    this.grid.replaceChildren(...TURRET_TYPES.map((type) => this.tree(p, type)));
+    this.progress = p;
+    const pages = Math.ceil(TURRET_TYPES.length / PAGE_SIZE);
+    const shown = TURRET_TYPES.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
+    this.grid.replaceChildren(...shown.map((type) => this.tree(p, type)));
+    this.pageText.textContent = `${this.page + 1} / ${pages}`;
+  }
+
+  private turn(delta: number): void {
+    const pages = Math.ceil(TURRET_TYPES.length / PAGE_SIZE);
+    this.page = (this.page + delta + pages) % pages;
+    if (this.progress) this.render(this.progress);
   }
 
   private tree(p: Progress, type: TurretType): HTMLElement {

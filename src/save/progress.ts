@@ -71,7 +71,14 @@ export function starsAvailable(p: Progress): number {
 }
 
 /** Why tier `index` (0-based) on a path can't be unlocked now, or null if it can. Already unlocked gives "Unlocked". */
+/** A turret behind an unlock is open once a level introducing it can be played. */
+export function isTurretOpen(p: Progress, type: TurretType): boolean {
+  const key = TURRETS[type].unlock;
+  return key === undefined || LEVELS.some((l) => l.introduces.includes(key) && isLevelOpen(p, l));
+}
+
 export function tierLock(p: Progress, type: TurretType, path: 0 | 1, index: number): string | null {
+  if (!isTurretOpen(p, type)) return "Unlocks in chapter 2";
   const have = unlockedTiers(p, type)[path];
   if (index < have) return "Unlocked";
   if (index > have) return `Unlock tier ${index} first`;

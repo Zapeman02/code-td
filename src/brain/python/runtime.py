@@ -8,9 +8,12 @@ import tokenize
 TRAIT_BITS = [(1, "armored"), (2, "shielded"), (4, "fast"), (8, "splitter"), (16, "camo"), (32, "regen"), (64, "boss")]
 AMMO_CODES = {"normal": 0, "pierce": 1, "explosive": 2, "cryo": 3}
 SCAN_CODES = {"spin": 0, "sweep": 1, "hold": 2}
-TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo"]
-HOOKS = ["shotgun", "mortar"]
-HOOK_FUNCS = {f"on_{h}" for h in HOOKS}
+TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo", "missile"]
+HOOKS = ["shotgun", "mortar", "guide"]
+HOOK_NAMES = {h: "guide" if h == "guide" else f"on_{h}" for h in HOOKS}
+HOOK_FUNCS = set(HOOK_NAMES.values())
+# Upgrade-ability hooks: they come with bought tiers, so they don't count toward the line star.
+ABILITY_FUNCS = HOOK_FUNCS - {"guide"}
 ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS)}
 ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress": "tracking",
                "speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
@@ -18,7 +21,7 @@ FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
                 "thermal": "Thermal Sensor", "memory": "Memory Module", "radar": "Radar", "predictor": "Predictor"}
-BASE_ATTRS = {"id", "x", "y", "angle", "type", "level", "has"}
+BASE_ATTRS = {"id", "x", "y", "angle", "type", "level", "has", "fuel"}
 SAFE_METHODS = {"append", "pop", "insert", "remove", "index", "count", "sort", "reverse", "copy", "clear",
                 "get", "keys", "values", "items", "setdefault", "update", "add", "discard",
                 "lower", "upper", "startswith", "endswith", "strip", "split"}
@@ -283,6 +286,17 @@ class Turret:
         return self._memory
 
 
+class Missile:
+    __slots__ = ("id", "x", "y", "angle", "fuel")
+
+    def __init__(self, id, x, y, angle, fuel):
+        self.id = id
+        self.x = x
+        self.y = y
+        self.angle = angle
+        self.fuel = fuel
+
+
 class Action:
     __slots__ = ("kind", "a", "b", "c", "d", "e")
 
@@ -382,7 +396,7 @@ def validate(source):
 
     # Hooks come with bought upgrades, so they don't count toward the line star.
     for stmt in tree.body:
-        if isinstance(stmt, ast.FunctionDef) and stmt.name in HOOK_FUNCS:
+        if isinstance(stmt, ast.FunctionDef) and stmt.name in ABILITY_FUNCS:
             code_lines -= set(range(stmt.lineno, (stmt.end_lineno or stmt.lineno) + 1))
     lines = len(code_lines)
 
@@ -403,7 +417,8 @@ def validate(source):
             if node.returns is not None or any(x.annotation is not None for x in every_arg):
                 err(node, "Type annotations are not allowed")
             if node.name in HOOK_FUNCS and not _two_args(a):
-                err(node, f"Define the hook as: def {node.name}(turret, enemies):")
+                first = "missile" if node.name == "guide" else "turret"
+                err(node, f"Define the hook as: def {node.name}({first}, enemies):")
         elif isinstance(node, ast.FormattedValue):
             if node.format_spec is not None:
                 err(node, "Format specs in f-strings are not allowed")
@@ -643,9 +658,9 @@ def install(turret_id, source, budget):
     if not callable(action):
         return [(1, 0, "Define the function: def action(turret, enemies):")]
     hooks = {}
-    for h in HOOKS:
-        fn = g.get(f"on_{h}")
-        hooks[h] = fn if callable(fn) and f"on_{h}" not in empty else None
+    for h, name in HOOK_NAMES.items():
+        fn = g.get(name)
+        hooks[h] = fn if callable(fn) and name not in empty else None
     SLOTS[turret_id] = Slot(action, hooks, budget, {})
     return []
 
@@ -701,7 +716,7 @@ def _run(fn, hook, turret, enemies):
         if out is None or (isinstance(out, Action) and out.kind == 3):
             return Action(3, 0.0), 0, 0, ""
         if not isinstance(out, Action) or out.kind not in (1, 2):
-            return None, ERROR_STALL, 2, f"on_{hook}() must return fire(...), fire_at(...) or None"
+            return None, ERROR_STALL, 2, f"{HOOK_NAMES[hook]}() must return fire(...), fire_at(...) or None"
         return out, 0, 0, ""
     if not isinstance(out, Action):
         return None, ERROR_STALL, 2, "action() must return fire(...), wait(...) or scan(...)"
@@ -734,8 +749,12 @@ def decide(buf, n_turrets):
             results += [tid, 5, 0, 0, 0, 0, 0, 0, hook_code]
             continue
 
-        turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], (int(tier_a), int(tier_b)), heat, cooling,
-                        slot.memory)
+        if hook == "guide":
+            # For guide() heat carries the missile's fuel and cooling its id.
+            turret = Missile(int(cooling), x, y, angle, heat)
+        else:
+            turret = Turret(tid, x, y, angle, TURRET_TYPES[int(type_code)], (int(tier_a), int(tier_b)), heat, cooling,
+                            slot.memory)
         _ops[:] = [0, slot.budget]
         _prints.clear()
         _print_overflow[0] = False

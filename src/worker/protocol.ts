@@ -68,7 +68,7 @@ export const ENEMY_STRIDE = 7;
 export const PROJECTILE_STRIDE = 4;
 export const EFFECT_STRIDE = 5;
 export const ENEMY_FLAG = { shield: 1, frozen: 2, slowed: 4, camo: 8 } as const;
-export const PROJECTILE_KINDS = ["bullet", "shell", "frost"] as const;
+export const PROJECTILE_KINDS = ["bullet", "shell", "frost", "missile"] as const;
 export const EFFECT_KINDS = ["tracer", "explosion", "impact", "muzzle", "damage", "reward"] as const;
 
 export type FromWorker =

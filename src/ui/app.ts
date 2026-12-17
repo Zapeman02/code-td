@@ -1,3 +1,5 @@
+import { Music } from "../audio/music";
+import { Sfx, type SoundName } from "../audio/sfx";
 import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
 import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
@@ -6,14 +8,14 @@ import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
 import { History } from "../save/history";
 import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
-import { SaveStore, SettingsStore } from "../save/save";
+import { SaveStore, SettingsStore, type SoundLevels } from "../save/save";
 import type { SaveState } from "../sim/save";
 import type { LevelResult } from "../sim/world";
 import { DEFAULT_CODE, ENEMY_TYPES, type TurretType } from "../shared/codes";
 import { ENEMIES } from "../data/enemies";
 import { distSq } from "../sim/geometry";
 import { Path } from "../sim/path";
-import { ENEMY_STRIDE, type LevelSetup, type PracticeConfig, type Snapshot, type Speed, type TurretView } from "../worker/protocol";
+import { EFFECT_KINDS, EFFECT_STRIDE, ENEMY_STRIDE, type LevelSetup, type PracticeConfig, type Snapshot, type Speed, type TurretView } from "../worker/protocol";
 import { ApiManual } from "./apiManual";
 import { Archive } from "./archive";
 import { Controls } from "./controls";
@@ -26,6 +28,7 @@ import { LogStore } from "./logStore";
 import { Overlays } from "./overlays";
 import { PracticeDebugger } from "./practiceDebugger";
 import { PracticeSetup } from "./practiceSetup";
+import { SettingsPanel } from "./settingsPanel";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
@@ -38,7 +41,10 @@ import { WorldMap } from "./worldMap";
 const STAGE_W = 1280;
 const STAGE_H = 720;
 const BOSS = ENEMY_TYPES.indexOf("boss");
-const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo" };
+const FX_MUZZLE = EFFECT_KINDS.indexOf("muzzle");
+const FX_EXPLOSION = EFFECT_KINDS.indexOf("explosion");
+const FX_REWARD = EFFECT_KINDS.indexOf("reward");
+const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo", KeyT: "missile" };
 
 export class App {
   private level: LevelDef = LEVELS[0];
@@ -83,6 +89,11 @@ export class App {
   private resultShown = false;
   private pauseKey = "";
   private bossOnField = false;
+  private readonly sfx = new Sfx();
+  private readonly music = new Music();
+  private readonly settingsPanel: SettingsPanel;
+  private lastHull: { levelId: string; hull: number } | null = null;
+  private readonly overheated = new Set<number>();
 
   constructor(host: HTMLElement) {
     const stage = this.stage;
@@ -129,6 +140,19 @@ export class App {
       },
       worldMap: () => this.openWorldMap(),
       tutorial: () => this.startTutorial(),
+      settings: () => this.settingsPanel.open(),
+    });
+    this.settingsPanel = new SettingsPanel(stage, {
+      setSound: (sound) => {
+        this.applySound(sound);
+        this.settings = { ...this.settings, sound };
+        this.settingsStore.write(this.settings);
+      },
+    });
+    this.settingsPanel.set(this.settings.sound);
+    this.applySound(this.settings.sound);
+    stage.addEventListener("click", (ev) => {
+      if (ev.target instanceof Element && ev.target.closest("button")) this.sfx.play("click", 0.6);
     });
     this.worldMap = new WorldMap(stage, {
       play: (level) => this.startLevel(level),
@@ -202,7 +226,11 @@ export class App {
     this.bindClient();
     this.bindInput();
     window.addEventListener("resize", () => this.layout());
-    window.addEventListener("pagehide", () => this.client.dispose());
+    window.addEventListener("pagehide", () => {
+      this.client.dispose();
+      this.sfx.dispose();
+      this.music.dispose();
+    });
     this.layout();
   }
 
@@ -223,12 +251,20 @@ export class App {
       this.openWorldMap();
     };
     this.client.onSave = (s) => this.saves.write(s);
-    this.client.onDeployed = (id, source) => this.rememberCode(id, source);
+    this.client.onDeployed = (id, source) => {
+      this.sfx.play("deploy");
+      this.rememberCode(id, source);
+    };
     this.client.onFatal = (message) => this.overlays.showFatal(message);
-    this.client.onEffects = (effects) => this.renderer.addEffects(effects);
+    this.client.onEffects = (effects) => {
+      this.renderer.addEffects(effects);
+      this.playEffects(effects);
+    };
     this.client.onLogs = (lines) => this.logs.push(lines);
     this.client.onCommandResult = (r) => {
       if (!r.ok) this.overlays.toast(r.error ?? "COMMAND FAILED");
+      else if (r.command === "place") this.sfx.play("place");
+      else if (r.command === "sell") this.sfx.play("sell");
     };
     this.client.onEvents = (events) => {
       for (const e of events) {
@@ -237,9 +273,13 @@ export class App {
           this.waveReport.hide();
         } else if (e.type === "waveEnd") {
           this.overlays.toast(`WAVE ${e.wave} CLEARED`);
+          this.sfx.play("cleared");
           this.waveReport.show(e.wave, e.stats);
         }
-        else if (e.type === "gameOver") this.showResult(() => this.overlays.showGameOver(e.wave));
+        else if (e.type === "gameOver") {
+          window.setTimeout(() => this.sfx.play("lose", 0.3), 300);
+          this.showResult(() => this.overlays.showGameOver(e.wave));
+        }
         else if (e.type === "win") this.showResult(() => this.levelCleared(e.result));
       }
     };
@@ -261,6 +301,7 @@ export class App {
 
   private openMenu(): void {
     this.closeAll();
+    this.music.setInGame(false);
     this.showMenu();
   }
 
@@ -268,6 +309,7 @@ export class App {
     this.closeAll();
     this.workshop.close();
     this.practiceSetup.close();
+    this.music.setInGame(false);
     this.worldMap.open(this.progress, LEVELS.includes(this.level) ? this.level : undefined);
   }
 
@@ -315,6 +357,7 @@ export class App {
     this.worldMap.close();
     this.workshop.close();
     this.practiceSetup.close();
+    this.music.setInGame(true);
     this.applySettings();
   }
 
@@ -389,6 +432,7 @@ export class App {
     if (this.ui.selectedId !== null && !snap.turrets.some((t) => t.id === this.ui.selectedId)) this.ui.selectedId = null;
     const selected = this.selectedTurret(snap);
     this.hud.update(snap);
+    this.shop.setUnlocks(new Set(snap.unlocks));
     this.shop.update(snap.water, this.placeType);
     this.sidebarLog.update(selected);
     this.stage.classList.toggle("practice", snap.practice);
@@ -399,14 +443,54 @@ export class App {
     this.manual.setUnlocks(new Set(snap.unlocks));
     if (this.archive.isOpen()) this.archive.refreshButtons();
     this.onErrorPause(snap);
+    this.playLeaks(snap);
+    this.playOverheat(snap);
   }
 
   private checkBoss(): void {
     const buf = this.client.enemies;
     let boss = false;
     for (let i = 0; i < buf.length && !boss; i += ENEMY_STRIDE) boss = buf[i] === BOSS;
+    if (boss && !this.bossOnField) this.sfx.play("boss");
     if (boss && !this.bossOnField) this.overlays.banner(`${ENEMIES.boss.name.toUpperCase()} INCOMING`, ENEMIES.boss.description.toUpperCase());
     this.bossOnField = boss;
+  }
+
+  private applySound(s: SoundLevels): void {
+    this.sfx.setVolume(s.master * s.sfx, s.muted);
+    this.music.setVolume(s.master * s.music, s.muted);
+  }
+
+  /** Shots by turret type, explosions, kills and water from the effect stream. */
+  private playEffects(effects: Float32Array): void {
+    const turrets = this.client.snapshot?.turrets ?? [];
+    for (let i = 0; i + EFFECT_STRIDE <= effects.length; i += EFFECT_STRIDE) {
+      const kind = effects[i];
+      if (kind === FX_MUZZLE) {
+        const x = effects[i + 1];
+        const y = effects[i + 2];
+        const t = turrets.find((v) => Math.fround(v.x) === x && Math.fround(v.y) === y);
+        if (t) this.sfx.play(t.type satisfies SoundName);
+      } else if (kind === FX_EXPLOSION) this.sfx.play("explosion", 0.8);
+      else if (kind === FX_REWARD) {
+        this.sfx.play("kill");
+        this.sfx.play("water", 0.7);
+      }
+    }
+  }
+
+  private playOverheat(snap: Snapshot): void {
+    const now = new Set<number>();
+    for (const t of snap.turrets) if (t.state === "overheat") now.add(t.id);
+    for (const id of now) if (!this.overheated.has(id)) this.sfx.play("overheat");
+    this.overheated.clear();
+    for (const id of now) this.overheated.add(id);
+  }
+
+  private playLeaks(snap: Snapshot): void {
+    const last = this.lastHull;
+    if (last && last.levelId === snap.levelId && snap.hull < last.hull) this.sfx.play("leak");
+    this.lastHull = { levelId: snap.levelId, hull: snap.hull };
   }
 
   private onErrorPause(snap: Snapshot): void {
@@ -415,6 +499,7 @@ export class App {
     if (key === this.pauseKey) return;
     this.pauseKey = key;
     if (!p) return;
+    this.sfx.play("error");
     this.overlays.toast("CODE ERROR · FIX IT, THEN RESUME");
     this.select(p.turretId);
     this.editTurret(p.turretId);
@@ -447,7 +532,8 @@ export class App {
   private onKey(ev: KeyboardEvent): void {
     if (ev.defaultPrevented) return;
     if (ev.key === "Escape") {
-      if (this.manual.isOpen()) this.manual.close();
+      if (this.settingsPanel.isOpen()) this.settingsPanel.close();
+      else if (this.manual.isOpen()) this.manual.close();
       else if (this.archive.isOpen()) this.archive.close();
       else if (this.terminal.isOpen()) this.terminal.close();
       else if (this.hotkeys.isOpen()) this.hotkeys.close();
@@ -466,6 +552,10 @@ export class App {
     const type = HOTKEYS[ev.code];
     if (type) this.pickType(type);
     else if (ev.code === "KeyM") this.manual.open();
+    else if (ev.code === "KeyS") {
+      this.settingsPanel.toggleMute();
+      this.overlays.toast(this.settingsPanel.isMuted() ? "SOUND OFF" : "SOUND ON");
+    }
     else if (ev.key === "?") this.hotkeys.toggle();
     else if (ev.code === "KeyV") {
       this.ui.showAllCones = !this.ui.showAllCones;
@@ -502,6 +592,10 @@ export class App {
       return;
     }
     const water = this.client.snapshot?.water ?? 0;
+    if (this.shop.isLocked(type) && !this.client.snapshot?.practice) {
+      this.overlays.toast("UNLOCKS IN CHAPTER 2");
+      return;
+    }
     if (water < TURRETS[type].cost) {
       this.overlays.toast("NOT ENOUGH WATER");
       return;

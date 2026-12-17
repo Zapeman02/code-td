@@ -80,7 +80,7 @@ export class PracticeDebugger {
       this.inspectBox.replaceChildren(el("span", "placeholder", "No decision yet"));
       return;
     }
-    const call = r.hook ? `on_${r.hook}(turret, enemies)` : "action(turret, enemies)";
+    const call = r.hook === "guide" ? "guide(missile, enemies)" : r.hook ? `on_${r.hook}(turret, enemies)` : "action(turret, enemies)";
     const shown = r.enemies.slice(0, MAX_ENEMIES);
     this.inspectBox.replaceChildren(
       el("div", "w", `t${tick} ${call}`),

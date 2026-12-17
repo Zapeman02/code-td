@@ -58,8 +58,9 @@ describe("path", () => {
     expect(path.pointAt(path.length)).toMatchObject({ x: last.x, y: last.y });
     expect(path.pointAt(-5).x).toBe(pts[0].x);
     expect(path.pointAt(180)).toMatchObject({ x: 150, y: 150, angle: 0 });
+    const curve = path.points;
     let sum = 0;
-    for (let i = 1; i < pts.length; i++) sum += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    for (let i = 1; i < curve.length; i++) sum += Math.hypot(curve[i].x - curve[i - 1].x, curve[i].y - curve[i - 1].y);
     expect(path.length).toBeCloseTo(sum);
   });
 });

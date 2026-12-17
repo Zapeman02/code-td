@@ -13,7 +13,7 @@ import type {
   ValidationResult,
 } from "./brain";
 import { TURRETS } from "../data/towers";
-import { ABILITY_IDS, AMMO_TYPES, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
+import { AMMO_TYPES, HOOK_IDS, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
 import type { UnlockKey } from "../shared/codes";
 
 const HEADER = 11;
@@ -177,12 +177,12 @@ function encode(requests: readonly DecisionRequest[]): Float64Array {
     buf[i++] = r.x;
     buf[i++] = r.y;
     buf[i++] = r.angle;
-    buf[i++] = r.heat;
-    buf[i++] = r.cooling;
+    buf[i++] = r.missile ? r.missile.fuel : r.heat;
+    buf[i++] = r.missile ? r.missile.id : r.cooling;
     buf[i++] = r.tiers[0];
     buf[i++] = r.tiers[1];
     buf[i++] = TURRET_TYPES.indexOf(r.type);
-    buf[i++] = r.hook ? ABILITY_IDS.indexOf(r.hook) + 1 : 0;
+    buf[i++] = r.hook ? HOOK_IDS.indexOf(r.hook) + 1 : 0;
     buf[i++] = r.enemies.length;
     for (const e of r.enemies) {
       buf[i++] = e.id;
@@ -222,7 +222,7 @@ function decode(results: number[], rawLogs: RawLog[]): { decisions: Decision[]; 
   const decisions: Decision[] = [];
   for (let o = 0; o + RESULT_FIELDS <= results.length; o += RESULT_FIELDS) {
     const hook = results[o + 8];
-    decisions.push({ turretId: results[o], action: decodeAction(results, o), hook: hook > 0 ? ABILITY_IDS[hook - 1] ?? null : null, ops: results[o + 7] });
+    decisions.push({ turretId: results[o], action: decodeAction(results, o), hook: hook > 0 ? HOOK_IDS[hook - 1] ?? null : null, ops: results[o + 7] });
   }
   const logs = rawLogs.map(([turretId, level, text]) => ({
     turretId,
