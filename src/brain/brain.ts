@@ -64,6 +64,8 @@ export interface LogLine {
   turretId: number;
   level: LogLevel;
   text: string;
+  /** Simulation tick the line was printed on. */
+  tick?: number;
 }
 
 export interface ValidationError {

@@ -376,7 +376,7 @@ export class Terminal {
     else if (short > 0) setText(this.status, `NOT ENOUGH WATER · NEED ${short} MORE`);
     else setText(this.status, "READY");
     toggleClass(this.status, "bad", this.deployError !== "" || (v?.errors.length ?? 0) > 0 || short > 0);
-    setText(this.costText, v ? `${v.lines} LINES · ${v.tokens} CHANGED TOKENS = ${v.cost} WATER · YOU HAVE ${Math.floor(this.water)}` : "— LINES · — WATER");
+    setText(this.costText, v ? `${v.lines} LINES (EXCL. HOOKS) · ${v.tokens} CHANGED TOKENS = ${v.cost} WATER · YOU HAVE ${Math.floor(this.water)}` : "— LINES · — WATER");
     toggleClass(this.costText, "short", short > 0);
     if (!v && this.errors.childElementCount > 0 && !this.deployError) this.errors.replaceChildren();
     const label = same ? (this.turret?.queued ? "QUEUED" : "DEPLOYED") : short > 0 ? "NOT ENOUGH WATER" : this.waveRunning ? "QUEUE DEPLOY" : "DEPLOY";

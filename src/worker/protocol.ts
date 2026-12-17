@@ -1,8 +1,8 @@
-import type { LogLine, ValidationError } from "../brain/brain";
+import type { DecisionRequest, LogLine, ValidationError } from "../brain/brain";
 import type { ErrorPause, GameEvent, Phase } from "../sim/world";
 import type { SaveState } from "../sim/save";
 import type { Tiers } from "../data/towers";
-import type { TurretType, UnlockKey } from "../shared/codes";
+import type { EnemyType, TurretType, UnlockKey } from "../shared/codes";
 
 export type Speed = 1 | 2 | 3;
 
@@ -20,6 +20,10 @@ export type ToWorker =
   | { type: "stress" }
   | { type: "startLevel"; levelId: string; setup: LevelSetup }
   | { type: "load"; state: SaveState; setup: LevelSetup }
+  | { type: "startPractice"; config: PracticeConfig; setup: LevelSetup }
+  | { type: "setPaused"; paused: boolean }
+  | { type: "stepTick" }
+  | { type: "inspect"; reqId: number; id: number }
   | { type: "setSpeed"; speed: Speed }
   | { type: "setAutoStart"; on: boolean }
   | { type: "validate"; reqId: number; source: string; id: number }
@@ -31,6 +35,12 @@ export interface LevelSetup {
   starterCode: Partial<Record<TurretType, string>>;
   /** Highest buyable tier per path, from the workshop. */
   tierUnlocks: Record<TurretType, Tiers>;
+}
+
+export interface PracticeConfig {
+  turretType: TurretType;
+  tiers: Tiers;
+  enemies: { type: EnemyType; count: number }[];
 }
 
 export type TurretState = "idle" | "scan" | "fire" | "wait" | "stall" | "overheat";
@@ -51,6 +61,7 @@ export interface Snapshot {
   unlocks: UnlockKey[]; turrets: TurretView[];
   enemyCount: number; projectileCount: number; effectCount: number;
   simMs: number;
+  practice: boolean; paused: boolean; tick: number;
 }
 
 export const ENEMY_STRIDE = 7;
@@ -68,6 +79,7 @@ export type FromWorker =
   | { type: "validateResult"; reqId: number; errors: ValidationError[]; lines: number; tokens: number; cost: number }
   | { type: "deployResult"; reqId: number; ok: boolean; error?: string }
   | { type: "code"; reqId: number; source: string }
+  | { type: "inspectResult"; reqId: number; tick: number; request: DecisionRequest | null }
   | { type: "logs"; lines: LogLine[] }
   | { type: "events"; events: GameEvent[] }
   | { type: "save"; state: SaveState | null }

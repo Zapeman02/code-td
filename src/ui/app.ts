@@ -1,18 +1,18 @@
 import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
-import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, type LevelDef } from "../data/levels";
+import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
 import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
 import { History } from "../save/history";
-import { markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
+import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
 import { SaveStore, SettingsStore } from "../save/save";
 import type { SaveState } from "../sim/save";
 import type { LevelResult } from "../sim/world";
 import { DEFAULT_CODE, type TurretType } from "../shared/codes";
 import { distSq } from "../sim/geometry";
 import { Path } from "../sim/path";
-import type { LevelSetup, Snapshot, Speed, TurretView } from "../worker/protocol";
+import type { LevelSetup, PracticeConfig, Snapshot, Speed, TurretView } from "../worker/protocol";
 import { ApiManual } from "./apiManual";
 import { Archive } from "./archive";
 import { Controls } from "./controls";
@@ -22,6 +22,8 @@ import { Hud } from "./hud";
 import { IntroCard, type Intro } from "./introCard";
 import { LogStore } from "./logStore";
 import { Overlays } from "./overlays";
+import { PracticeDebugger } from "./practiceDebugger";
+import { PracticeSetup } from "./practiceSetup";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
@@ -49,6 +51,7 @@ export class App {
   private pendingSave: SaveState | null = null;
   private readonly ui: RenderUi = { selectedId: null, placement: null, showAllCones: false };
   private readonly wrapper = el("div", "scale");
+  private readonly stage = el("div", "stage");
   private readonly canvas = el("canvas");
   private readonly renderer: Renderer;
   private readonly overlays: Overlays;
@@ -60,6 +63,8 @@ export class App {
   private readonly terminal: Terminal;
   private readonly worldMap: WorldMap;
   private readonly workshop: Workshop;
+  private readonly practiceSetup: PracticeSetup;
+  private readonly debugger: PracticeDebugger;
   private readonly intro: IntroCard;
   private readonly tutorial: Tutorial;
   private readonly manual: ApiManual;
@@ -73,7 +78,7 @@ export class App {
   private pauseKey = "";
 
   constructor(host: HTMLElement) {
-    const stage = el("div", "stage");
+    const stage = this.stage;
     this.canvas.id = "game";
     this.canvas.width = this.map.width;
     this.canvas.height = this.map.height;
@@ -94,6 +99,12 @@ export class App {
       button("MANUAL", "btn-manual", () => this.manual.open()),
     );
     this.sidebarLog = new SidebarLog(sidebar, this.logs);
+    this.debugger = new PracticeDebugger(sidebar, this.logs, {
+      setPaused: (paused) => this.client.send({ type: "setPaused", paused }),
+      step: () => this.client.send({ type: "stepTick" }),
+      inspect: (id) => this.client.inspect(id),
+      setup: () => this.openPractice(),
+    });
     this.controls = new Controls(sidebar, {
       setSpeed: (speed) => this.setSpeed(speed),
       setAuto: (on) => this.client.send({ type: "setAutoStart", on }),
@@ -119,6 +130,7 @@ export class App {
         this.worldMap.close();
         this.workshop.open(this.progress);
       },
+      practice: () => this.openPractice(),
       menu: () => {
         this.worldMap.close();
         this.showMenu();
@@ -130,6 +142,10 @@ export class App {
         this.progressStore.write(this.progress);
         this.workshop.render(this.progress);
       },
+      back: () => this.openWorldMap(),
+    });
+    this.practiceSetup = new PracticeSetup(stage, {
+      start: (config) => this.startPractice(config),
       back: () => this.openWorldMap(),
     });
     this.intro = new IntroCard(stage);
@@ -171,7 +187,7 @@ export class App {
       placeType: () => this.placeType,
       selectedId: () => this.ui.selectedId,
       terminalOpen: () => this.terminal.isOpen(),
-      busy: () => this.intro.isOpen() || this.resultShown || this.worldMap.isOpen() || this.workshop.isOpen() || this.overlays.isMenuOpen() || this.manual.isOpen(),
+      busy: () => this.intro.isOpen() || this.resultShown || this.worldMap.isOpen() || this.workshop.isOpen() || this.practiceSetup.isOpen() || this.overlays.isMenuOpen() || this.manual.isOpen(),
     });
     this.bindClient();
     this.bindInput();
@@ -235,7 +251,21 @@ export class App {
   private openWorldMap(): void {
     this.closeAll();
     this.workshop.close();
-    this.worldMap.open(this.progress, this.level);
+    this.practiceSetup.close();
+    this.worldMap.open(this.progress, LEVELS.includes(this.level) ? this.level : undefined);
+  }
+
+  private openPractice(): void {
+    this.closeAll();
+    this.worldMap.close();
+    this.practiceSetup.open();
+  }
+
+  private startPractice(config: PracticeConfig): void {
+    const level = practiceLevel(config.enemies);
+    this.enterLevel(level);
+    const unlocks = LEVELS.filter((l) => isLevelOpen(this.progress, l)).flatMap((l) => l.introduces);
+    this.client.startPractice(config, { ...this.setup(level), unlocks });
   }
 
   private startTutorial(): void {
@@ -267,6 +297,7 @@ export class App {
     this.closeAll();
     this.worldMap.close();
     this.workshop.close();
+    this.practiceSetup.close();
     this.applySettings();
   }
 
@@ -343,6 +374,8 @@ export class App {
     this.hud.update(snap);
     this.shop.update(snap.water, this.placeType);
     this.sidebarLog.update(selected);
+    this.stage.classList.toggle("practice", snap.practice);
+    if (snap.practice) this.debugger.update(snap, selected ?? snap.turrets[0] ?? null);
     this.controls.update(snap);
     this.panel.update(selected, snap);
     this.terminal.update(snap);
@@ -423,6 +456,7 @@ export class App {
       this.overlays.isMenuOpen() ||
       this.worldMap.isOpen() ||
       this.workshop.isOpen() ||
+      this.practiceSetup.isOpen() ||
       this.intro.isOpen() ||
       this.terminal.isOpen() ||
       this.archive.isOpen() ||
@@ -515,7 +549,7 @@ export class App {
   }
 
   private startWave(): void {
-    if (this.overlays.isMenuOpen() || this.worldMap.isOpen() || this.workshop.isOpen() || this.intro.isOpen()) return;
+    if (this.overlays.isMenuOpen() || this.worldMap.isOpen() || this.workshop.isOpen() || this.practiceSetup.isOpen() || this.intro.isOpen()) return;
     this.client.send({ type: this.client.snapshot?.errorPause ? "resume" : "startWave" });
   }
 

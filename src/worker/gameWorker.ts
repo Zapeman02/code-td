@@ -2,10 +2,10 @@ import type { PyodideAPI } from "pyodide";
 import { PyBrain } from "../brain/pyBrain";
 import { SELL_RATIO } from "../data/economy";
 import { CPU_LEVELS } from "../data/towers";
-import { ENDLESS, levelById } from "../data/levels";
+import { ENDLESS, levelById, practiceLevel } from "../data/levels";
 import { ENEMY_TYPES, TURRET_TYPES, UNLOCK_KEYS, type TurretType } from "../shared/codes";
 import { DT } from "../sim/constants";
-import { angleTo } from "../sim/geometry";
+import { angleTo, distSq } from "../sim/geometry";
 import { restoreWorld, serializeWorld } from "../sim/save";
 import type { Brain } from "../brain/brain";
 import { World, type CommandResult } from "../sim/world";
@@ -19,6 +19,7 @@ import {
   PROJECTILE_STRIDE,
   type FromWorker,
   type LevelSetup,
+  type PracticeConfig,
   type Snapshot,
   type Speed,
   type ToWorker,
@@ -30,10 +31,14 @@ const STRESS_TURRETS = 40;
 const STRESS_WATER = 1_000_000;
 const MAX_STEPS = 12;
 const MAX_FRAME_DT = 0.1;
+/** Where along the road the practice turret is put, as a share of its length. */
+const PRACTICE_SPOT = 0.35;
+const PRACTICE_GRID = 20;
 
 let world: World | null = null;
 let brain: Brain | null = null;
 let speed: Speed = 1;
+let paused = false;
 let acc = 0;
 let started = false;
 
@@ -136,13 +141,16 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
     projectileCount: w.projectiles.length,
     effectCount,
     simMs,
+    practice: w.practice,
+    paused,
+    tick: w.tick,
   };
   return { type: "snapshot", snap, enemies, projectiles, effects };
 }
 
 function frame(w: World, dt: number): void {
   const t0 = performance.now();
-  acc += Math.min(dt, MAX_FRAME_DT) * speed;
+  acc += paused ? 0 : Math.min(dt, MAX_FRAME_DT) * speed;
   let steps = Math.floor(acc / DT);
   if (steps > MAX_STEPS) {
     steps = MAX_STEPS;
@@ -165,7 +173,7 @@ function frame(w: World, dt: number): void {
 }
 
 function postSave(w: World): void {
-  if (w.phase === "build") post({ type: "save", state: serializeWorld(w) });
+  if (w.phase === "build" && !w.practice) post({ type: "save", state: serializeWorld(w) });
 }
 
 function getTurretCode(w: World, id: number): string {
@@ -199,6 +207,23 @@ function buildStressWorld(b: Brain): World {
   }
   w.water = STRESS_WATER;
   w.startStress();
+  return w;
+}
+
+function buildPracticeWorld(b: Brain, config: PracticeConfig, setup: LevelSetup): World {
+  const w = withSetup(new World(b, practiceLevel(config.enemies), setup.unlocks), setup);
+  w.practice = true;
+  const target = w.path.pointAt(w.path.length * PRACTICE_SPOT);
+  const spots: { x: number; y: number }[] = [];
+  for (let x = PRACTICE_GRID; x < w.map.width; x += PRACTICE_GRID) {
+    for (let y = PRACTICE_GRID; y < w.map.height; y += PRACTICE_GRID) {
+      if (w.canPlace(config.turretType, x, y)) spots.push({ x, y });
+    }
+  }
+  spots.sort((a, b) => distSq(a.x, a.y, target.x, target.y) - distSq(b.x, b.y, target.x, target.y));
+  const spot = spots[0];
+  const r = spot ? w.placeTurret(config.turretType, spot.x, spot.y) : null;
+  if (r?.turretId !== undefined) w.getTurret(r.turretId)?.setTiers(config.tiers);
   return w;
 }
 
@@ -261,13 +286,31 @@ function handle(w: World, msg: ToWorker): void {
       }
       replaceWorld((b) => withSetup(new World(b, level, msg.setup.unlocks), msg.setup));
       speed = 1;
+      paused = false;
       if (world) postSave(world);
       return;
     }
     case "load":
       replaceWorld((b) => withSetup(restoreWorld(b, msg.state, msg.setup.unlocks), msg.setup));
+      paused = false;
       reply("load", { ok: true });
       return;
+    case "startPractice":
+      replaceWorld((b) => buildPracticeWorld(b, msg.config, msg.setup));
+      speed = 1;
+      paused = false;
+      return;
+    case "setPaused":
+      paused = msg.paused;
+      return;
+    case "stepTick":
+      if (paused) w.step();
+      return;
+    case "inspect": {
+      const last = w.lastRequests.get(msg.id);
+      post({ type: "inspectResult", reqId: msg.reqId, tick: last?.tick ?? 0, request: last?.request ?? null });
+      return;
+    }
     case "setSpeed":
       speed = msg.speed;
       reply("setSpeed", { ok: true });

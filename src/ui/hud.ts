@@ -35,7 +35,8 @@ export class Hud {
     if (this.bar.style.width !== width) this.bar.style.width = width;
     setText(this.level, (levelById(snap.levelId)?.name ?? "").toUpperCase());
     let text: string;
-    if (snap.endless && snap.wave > snap.totalWaves) text = `WAVE ${snap.wave} · ENDLESS`;
+    if (snap.practice) text = `RUN ${snap.wave}${snap.phase === "wave" ? " · INCOMING" : " · BUILD"}`;
+    else if (snap.endless && snap.wave > snap.totalWaves) text = `WAVE ${snap.wave} · ENDLESS`;
     else {
       text = `WAVE ${String(snap.wave).padStart(2, "0")} / ${snap.endless ? "∞" : String(snap.totalWaves).padStart(2, "0")}`;
       if (snap.phase === "build") text += " · BUILD";

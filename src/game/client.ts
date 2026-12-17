@@ -1,7 +1,7 @@
-import type { LogLine, ValidationError } from "../brain/brain";
+import type { DecisionRequest, LogLine, ValidationError } from "../brain/brain";
 import type { GameEvent } from "../sim/world";
 import type { SaveState } from "../sim/save";
-import type { FromWorker, LevelSetup, Snapshot, ToWorker } from "../worker/protocol";
+import type { FromWorker, LevelSetup, PracticeConfig, Snapshot, ToWorker } from "../worker/protocol";
 
 type CommandMsg = Exclude<ToWorker, { reqId: number } | { type: "init" } | { type: "frame" }>;
 type CommandResult = Extract<FromWorker, { type: "commandResult" }>;
@@ -62,6 +62,15 @@ export class GameClient {
 
   load(state: SaveState, setup: LevelSetup): void {
     this.send({ type: "load", state, setup });
+  }
+
+  startPractice(config: PracticeConfig, setup: LevelSetup): void {
+    this.send({ type: "startPractice", config, setup });
+  }
+
+  /** The turret and enemies as turret `id`'s code last saw them. */
+  inspect(id: number): Promise<{ tick: number; request: DecisionRequest | null }> {
+    return this.request((reqId) => ({ type: "inspect", reqId, id }));
   }
 
   /** Validates source and prices it as a deploy onto turret `id`. */
@@ -150,6 +159,9 @@ export class GameClient {
         return;
       case "code":
         this.resolve(msg.reqId, { source: msg.source });
+        return;
+      case "inspectResult":
+        this.resolve(msg.reqId, { tick: msg.tick, request: msg.request });
         return;
       case "logs":
         this.onLogs?.(msg.lines);

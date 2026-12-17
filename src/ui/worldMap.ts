@@ -8,13 +8,14 @@ import { button, el } from "./dom";
 import { padlockIcon, svg } from "./svg";
 
 const PREVIEW_SCALE = 0.34;
-const STAR_LABELS = ["CLEAR ALL WAVES", "NO LEAKS", (l: LevelDef) => `LONGEST SCRIPT ≤ ${l.maxCodeLines} LINES`] as const;
+const STAR_LABELS = ["CLEAR ALL WAVES", "NO LEAKS", (l: LevelDef) => `LONGEST SCRIPT ≤ ${l.maxCodeLines} LINES (on_ HOOKS DON'T COUNT)`] as const;
 
 export interface WorldMapActions {
   play(level: LevelDef): void;
   endless(): void;
   tutorial(): void;
   workshop(): void;
+  practice(): void;
   menu(): void;
 }
 
@@ -51,6 +52,7 @@ export class WorldMap {
     right.append(
       this.total,
       this.workshopBtn,
+      button("PRACTICE", "btn-practice", () => this.actions.practice()),
       button("TUTORIAL", "btn-world-tutorial", () => this.actions.tutorial()),
       this.endlessBtn,
       button("MENU", "btn-world-menu", () => this.actions.menu()),

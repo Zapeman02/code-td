@@ -210,9 +210,10 @@ describe("PyBrain", () => {
       expect(logs[0].text).toBe("True False True 2");
     });
 
-    it("validates hook signatures and doesn't count empty hooks as code", () => {
+    it("validates hook signatures and doesn't count hooks as code", () => {
       expect(brain.validate(`${DEFAULT_CODE}\ndef on_mortar(turret):\n    pass\n`).errors[0].message).toContain("def on_mortar(turret, enemies):");
       expect(brain.validate(`${DEFAULT_CODE}\n${stub}`).lines).toBe(brain.validate(DEFAULT_CODE).lines);
+      expect(brain.validate(`${DEFAULT_CODE}\ndef on_shotgun(turret, enemies):\n    e = enemies[0]\n    return fire(e)\n`).lines).toBe(brain.validate(DEFAULT_CODE).lines);
     });
   });
 

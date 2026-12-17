@@ -56,11 +56,11 @@ button:disabled { cursor: default; }
 .btn:disabled { color: #6b5d4c; opacity: 0.6; }
 .btn.small { width: auto; padding: 3px 10px; font-size: 13px; letter-spacing: 2px; }
 
-.log { background: #0f0a05; border: 1px solid #0a0807; box-shadow: inset 0 0 12px #000; font: 11px/1.6 var(--code-font); color: #b9843a; padding: 8px; flex: 1; min-height: 0; overflow: hidden; }
-.log .w { color: #e9c27a; }
-.log .e { color: #e0643a; }
+.log, .dbg-box { background: #0f0a05; border: 1px solid #0a0807; box-shadow: inset 0 0 12px #000; font: 11px/1.6 var(--code-font); color: #b9843a; padding: 8px; flex: 1; min-height: 0; overflow: hidden; }
+.log .w, .dbg-box .w { color: #e9c27a; }
+.log .e, .dbg-box .e { color: #e0643a; }
 .log .placeholder, .placeholder { color: #6b5d4c; font-family: var(--code-font); font-size: 11px; letter-spacing: 1px; }
-.log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log div, .dbg-box div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .speed { display: flex; gap: 6px; }
 .speed-btn { flex: 1; text-align: center; font-size: 16px; padding: 4px; border: 1px solid #0a0807; background: #1c1814; color: #8a7a66; letter-spacing: 1px; }
@@ -115,7 +115,7 @@ button:disabled { cursor: default; }
 .modal-title { font-size: 22px; letter-spacing: 5px; color: var(--sand); }
 .archive-backdrop { z-index: 10; }
 .archive { width: 920px; height: 600px; max-height: 600px; }
-.archive-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px 1fr; gap: 12px; }
+.archive-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; }
 .archive-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
 .archive-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; width: 100%; text-align: left; padding: 6px 8px; color: var(--bone);
   font-family: var(--ui-font); background: #241e1a; border: 1px solid #0a0807; border-left: 3px solid transparent; }
@@ -128,7 +128,7 @@ button:disabled { cursor: default; }
 .archive-name { font-size: 15px; letter-spacing: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-meta { font-size: 12px; letter-spacing: 1px; color: #8a7a66; }
 .archive-list .placeholder { text-align: center; padding: 24px; font-size: 15px; letter-spacing: 3px; }
-.archive-detail { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.archive-detail { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
 .archive-head { display: flex; gap: 10px; align-items: baseline; }
 .archive-compare { display: flex; gap: 8px; align-items: center; }
 .archive-compare small { font-size: 11px; letter-spacing: 3px; color: #8a7a66; }
@@ -384,3 +384,24 @@ button:disabled { cursor: default; }
 .tut-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; gap: 10px; }
 .tut-actions .go { width: auto; font-size: 18px; padding: 6px 22px; letter-spacing: 4px; }
 .term-info .short { color: #e0643a; }
+
+/* ---- practice ---- */
+.dbg { display: none; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.stage.practice .dbg { display: flex; }
+.stage.practice .sidebar > :is(.plate, .label, .grid, .log) { display: none; }
+.dbg-tick { font-size: 15px; letter-spacing: 3px; color: var(--sand); text-align: center; }
+.dbg-label { font-size: 10px; letter-spacing: 3px; color: #7d6d5a; }
+.dbg-console { flex: 3; overflow-y: auto; }
+.dbg-inspect { flex: 2; overflow-y: auto; }
+.dbg-inspect div { white-space: normal; }
+.ps-body { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); width: 760px; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 16px; }
+.ps-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ps-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ps-path { display: flex; flex-direction: column; gap: 4px; }
+.ps-path .path-name { text-align: center; }
+.ps-pick { font-size: 14px; padding: 5px 8px; }
+.ps-pick.on { color: var(--soot); background: var(--sand); }
+.ps-enemies { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }
+.ps-enemy { display: flex; align-items: center; gap: 6px; font-size: 14px; letter-spacing: 1px; }
+.ps-enemy-name { flex: 1; }
+.ps-count { width: 28px; text-align: center; color: var(--sand); }

@@ -112,7 +112,18 @@ export const ENDLESS: LevelDef = {
   node: { x: 0, y: 0 },
 };
 
+export const PRACTICE_ID = "practice";
+const PRACTICE_WATER = 100_000;
+const PRACTICE_INTERVAL = 1.0;
+
+/** A one-wave sandbox level: the wave repeats each time it is started. */
+export function practiceLevel(enemies: readonly { type: EnemyType; count: number }[]): LevelDef {
+  const wave = enemies.filter((e) => e.count > 0).map((e, i) => g(e.type, e.count, PRACTICE_INTERVAL, i * PRACTICE_INTERVAL / 2));
+  return { ...ENDLESS, id: PRACTICE_ID, name: "Practice", waves: [wave], startWater: PRACTICE_WATER, endless: false };
+}
+
 export function levelById(id: string): LevelDef | undefined {
+  if (id === PRACTICE_ID) return practiceLevel([]);
   return id === ENDLESS.id ? ENDLESS : LEVELS.find((l) => l.id === id);
 }
 

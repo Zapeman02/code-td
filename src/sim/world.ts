@@ -103,6 +103,10 @@ export class World {
   autoStart = false;
   won = false;
   stress = false;
+  /** Sandbox: free instant deploys, no hull damage, the one wave repeats. */
+  practice = false;
+  /** Latest decision request per turret, kept in practice for the debugger. */
+  readonly lastRequests = new Map<number, { tick: number; request: DecisionRequest }>();
   readonly unlocks: ReadonlySet<UnlockKey>;
   /** Code new turrets of a type start with (carried over from earlier levels). */
   starterCode: Partial<Record<TurretType, string>> = {};
@@ -256,13 +260,14 @@ export class World {
   deployCost(source: string, base: string): { cost: number; tokens: number; lines: number; errors: ValidationError[] } {
     const v = this.brain.validate(source);
     const tokens = v.errors.length > 0 ? 0 : this.brain.diffTokens(base, source);
-    return { cost: tokens * DEPLOY_COST_PER_TOKEN, tokens, lines: v.lines, errors: v.errors };
+    return { cost: this.practice ? 0 : tokens * DEPLOY_COST_PER_TOKEN, tokens, lines: v.lines, errors: v.errors };
   }
 
   /** During a running wave the code is queued and installed when the wave ends. */
   deploy(id: number, source: string): CommandResult {
     const t = this.getTurret(id);
     if (!t) return fail("No such turret");
+    if (this.practice) return this.installCode(t, source);
     if (this.phase === "wave" && !this.errorPause) return this.queueDeploy(t, source);
     if (this.phase !== "build" && !this.errorPause) return fail("Code can only be deployed between waves");
     return this.installCode(t, source);
@@ -316,8 +321,9 @@ export class World {
     if (this.won) return fail("Level cleared");
     this.wave++;
     const waves = this.level.waves;
-    if (this.wave <= waves.length) {
-      this.spawner = new WaveSpawner(waves[this.wave - 1], 1);
+    const index = this.practice ? 0 : this.wave - 1;
+    if (index < waves.length) {
+      this.spawner = new WaveSpawner(waves[index], 1);
     } else {
       const fp = freeplayWave(this.wave, waves.length);
       this.spawner = new WaveSpawner(fp.groups, fp.hpMul);
@@ -364,7 +370,7 @@ export class World {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (updateEnemy(e, this.path, this.time, DT) === "leaked") {
-        if (!this.stress) {
+        if (!this.stress && !this.practice) {
           this.hull -= Math.min(Math.ceil(e.hp), MAX_LEAK_DAMAGE);
           this.leaks++;
         }
@@ -400,6 +406,11 @@ export class World {
     if (spawner.done && this.enemies.length === 0) this.endWave();
   }
 
+  /** Simulation steps since the level started. */
+  get tick(): number {
+    return Math.round(this.time / DT);
+  }
+
   private spawnEnemy(type: EnemyType, dist: number, hpMul: number): void {
     const e = new Enemy(this.nextEnemyId++, ENEMIES[type], dist, hpMul);
     const p = this.path.pointAt(e.dist);
@@ -416,7 +427,7 @@ export class World {
     for (const t of this.turrets) t.resetForBuild();
     this.installQueued();
     this.events.push({ type: "waveEnd", wave: this.wave });
-    if (!this.level.endless && this.wave === this.level.waves.length) {
+    if (!this.level.endless && !this.practice && this.wave === this.level.waves.length) {
       this.won = true;
       this.events.push({ type: "win", wave: this.wave, result: this.result() });
     } else if (this.autoStart) {
@@ -791,7 +802,10 @@ export class World {
       }
     }
     if (requests.length === 0) return;
+    const tick = this.tick;
+    if (this.practice) for (const request of requests) this.lastRequests.set(request.turretId, { tick, request });
     const result = this.brain.decide(requests);
+    for (const l of result.logs) l.tick = tick;
     this.logs.push(...result.logs);
     for (const l of result.logs) if (l.level === "error") this.pauseOnError(l.turretId, l.text);
     for (const d of result.decisions) {

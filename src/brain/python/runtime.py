@@ -380,8 +380,9 @@ def validate(source):
     except (ValueError, RecursionError, MemoryError) as e:
         return [(1, 0, f"SyntaxError: {type(e).__name__}")], len(code_lines)
 
+    # Hooks come with bought upgrades, so they don't count toward the line star.
     for stmt in tree.body:
-        if _is_empty_hook(stmt):
+        if isinstance(stmt, ast.FunctionDef) and stmt.name in HOOK_FUNCS:
             code_lines -= set(range(stmt.lineno, (stmt.end_lineno or stmt.lineno) + 1))
     lines = len(code_lines)
 
