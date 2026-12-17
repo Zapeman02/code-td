@@ -18,6 +18,15 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
   await page.keyboard.press("3");
   await page.keyboard.press("Space");
   await expect(page.getByTestId("hud-wave")).toContainText("WAVE 01");
+
+  // The menu pauses the running wave; continue resumes it instead of reloading the save.
+  await page.getByTestId("btn-menu").click();
+  await expect(page.getByTestId("btn-continue")).toContainText("FIRST LIGHT · WAVE 1");
+  await page.waitForTimeout(4000);
+  await expect(page.getByTestId("hud-water")).toHaveText("250");
+  await page.getByTestId("btn-continue").click();
+  await expect(page.getByTestId("menu")).toBeHidden();
+  await expect(page.getByTestId("hud-wave")).toContainText("WAVE 01 / 05 · INCOMING");
   await expect
     .poll(async () => Number(await page.getByTestId("hud-water").textContent()), { timeout: 60000 })
     .toBeGreaterThan(250 + 101);

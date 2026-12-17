@@ -87,7 +87,7 @@ export class WorldMap {
     return !this.root.classList.contains("hidden");
   }
 
-  open(progress: Progress, focus?: LevelDef): void {
+  open(progress: Progress, focus?: LevelDef, endlessBest = 0): void {
     this.progress = progress;
     this.selected = focus && isLevelOpen(progress, focus) ? focus : (LEVELS.find((l) => !isCleared(progress, l.id)) ?? LEVELS[LEVELS.length - 1]);
     this.total.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${totalStars(progress)} / ${maxStars()}`));
@@ -100,6 +100,7 @@ export class WorldMap {
     this.dailyBtn.disabled = this.endlessBtn.disabled;
     this.dailyBtn.textContent = best ? `DAILY ${best.map((s) => (s ? "★" : "☆")).join("")}` : "DAILY";
     this.dailyBtn.title = this.dailyBtn.disabled ? "Clear the first level to unlock" : `Today: ${daily.map?.name}, ${daily.waves.length} waves. A new map every day.`;
+    this.endlessBtn.textContent = endlessBest > 0 ? `ENDLESS · BEST ${endlessBest}` : "ENDLESS";
     this.endlessBtn.title = this.endlessBtn.disabled ? "Clear the first level to unlock" : "Endless waves on the Dust Road";
     this.showChapter(this.selected.chapter);
     this.root.classList.remove("hidden");

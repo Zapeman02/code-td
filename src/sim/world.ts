@@ -59,8 +59,10 @@ export interface WaveStats {
   /** Turret-seconds spent scanning. */
   scanSeconds: number;
   leaks: LeakReport[];
+  /** Kills by enemy type, split children included. */
+  kills: Partial<Record<EnemyType, number>>;
 }
-const emptyStats = (): WaveStats => ({ shots: 0, misses: 0, overkill: 0, scanSeconds: 0, leaks: [] });
+const emptyStats = (): WaveStats => ({ shots: 0, misses: 0, overkill: 0, scanSeconds: 0, leaks: [], kills: {} });
 
 export type GameEvent =
   | { type: "waveStart" | "gameOver"; wave: number }
@@ -1089,6 +1091,7 @@ export class World {
     const reward = Math.round(e.def.reward * (1 + this.killBonus(e)));
     this.water += reward;
     if (!this.stress) this.effects.push({ kind: "reward", x1: e.x, y1: e.y, x2: reward, y2: 0 });
+    if (!this.stress) this.stats.kills[e.def.type] = (this.stats.kills[e.def.type] ?? 0) + 1;
     if (e.has("splitter")) {
       for (const offset of SPLIT_OFFSETS) this.spawnEnemy(SPLIT_CHILD, Math.max(0, e.dist + offset), e.hpMul);
     }

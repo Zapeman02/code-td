@@ -32,7 +32,8 @@ test("clear level 1, earn stars, unlock level 2", async ({ page }) => {
   await dismissIntros(page);
   await expect(page.getByTestId("hud-level")).toHaveText("SCAV RUN");
 
-  await page.getByTestId("btn-world-map").click();
+  await page.getByTestId("btn-menu").click();
+  await page.getByTestId("btn-play").click();
   await expect(page.getByTestId("node-l2")).toBeEnabled();
   await expect(page.getByTestId("node-l1").locator(".star.on")).not.toHaveCount(0);
 });

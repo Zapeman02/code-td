@@ -16,6 +16,7 @@ export interface OverlayActions {
   worldMap(): void;
   tutorial(): void;
   settings(): void;
+  stats(): void;
 }
 
 export interface SavedRun {
@@ -30,6 +31,7 @@ export class Overlays {
   private readonly toasts = el("div", "toasts");
   private readonly gameOver = el("div", "overlay result hidden");
   private readonly win = el("div", "overlay result complete hidden");
+  private readonly record = el("div", "overlay result record hidden");
   private readonly fatal = el("div", "overlay fatal hidden");
   private readonly fatalText = el("div", "fatal-text");
   private readonly desktopOnly = el("div", "desktop-only hidden", "DESKTOP ONLY — OPEN ON A SCREEN AT LEAST 1280 PX WIDE");
@@ -41,7 +43,7 @@ export class Overlays {
     this.toasts.dataset.testid = "toasts";
     this.fatal.append(el("div", "result-title", "FATAL ERROR"), this.fatalText);
     this.menu.dataset.testid = "menu";
-    stage.append(this.toasts, this.menu, this.gameOver, this.win, this.fatal, this.loading);
+    stage.append(this.toasts, this.menu, this.gameOver, this.win, this.record, this.fatal, this.loading);
     document.body.append(this.desktopOnly);
     this.checkWidth();
     window.addEventListener("resize", () => this.checkWidth());
@@ -83,6 +85,7 @@ export class Overlays {
         this.actions.tutorial();
       }),
     );
+    buttons.append(button("STATS", "btn-stats", () => this.actions.stats()));
     buttons.append(button("SETTINGS", "btn-settings", () => this.actions.settings()));
     const help = el("div", "menu-help");
     help.append(
@@ -120,6 +123,32 @@ export class Overlays {
   hideResults(): void {
     this.gameOver.classList.add("hidden");
     this.win.classList.add("hidden");
+    this.record.classList.add("hidden");
+  }
+
+  /** Endless run just passed the old record: celebrate, then play on. */
+  showHighScore(wave: number, previous: number, onContinue: () => void): void {
+    this.record.dataset.testid = "highscore";
+    const burst = el("div", "record-burst");
+    for (let i = 0; i < 12; i++) {
+      const ray = el("i");
+      ray.style.transform = `rotate(${i * 30}deg)`;
+      burst.append(ray);
+    }
+    const number = el("div", "record-wave");
+    number.append(burst, el("span", undefined, String(wave)));
+    const resume = button("CONTINUE", "btn-record-continue", () => {
+      this.record.classList.add("hidden");
+      onContinue();
+    }, "go");
+    this.record.replaceChildren(
+      el("div", "result-title win record-title", "NEW HIGH SCORE"),
+      number,
+      el("div", "result-sub", `WAVES HELD · OLD BEST ${previous}`),
+      resume,
+    );
+    this.record.classList.remove("hidden");
+    resume.focus();
   }
 
   showGameOver(wave: number): void {

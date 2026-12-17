@@ -9,6 +9,8 @@ export class Hud {
   private readonly bar = el("i");
   private readonly wave = el("div", "round");
   private readonly level = el("div", "level-name");
+  private readonly best = el("div", "round best");
+  private bestWave = 0;
 
   constructor(parent: HTMLElement) {
     const plate = el("div", "plate");
@@ -25,7 +27,13 @@ export class Hud {
     this.water.dataset.testid = "hud-water";
     this.wave.dataset.testid = "hud-wave";
     this.level.dataset.testid = "hud-level";
-    parent.append(this.level, plate, this.wave);
+    this.best.dataset.testid = "hud-best";
+    parent.append(this.level, plate, this.wave, this.best);
+  }
+
+  /** Endless record shown under the wave counter. */
+  setBest(wave: number): void {
+    this.bestWave = wave;
   }
 
   update(snap: Snapshot): void {
@@ -44,5 +52,8 @@ export class Hud {
     }
     if (snap.errorPause) text += " · PAUSED";
     setText(this.wave, text);
+    const showBest = snap.endless && !snap.practice && this.bestWave > 0;
+    this.best.classList.toggle("hidden", !showBest);
+    if (showBest) setText(this.best, `BEST ${this.bestWave}`);
   }
 }

@@ -10,7 +10,7 @@ import { History } from "../save/history";
 import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
 import { SaveStore, SettingsStore, type SoundLevels } from "../save/save";
 import type { SaveState } from "../sim/save";
-import type { LevelResult } from "../sim/world";
+import type { LevelResult, WaveStats } from "../sim/world";
 import { DEFAULT_CODE, ENEMY_TYPES, type TurretType } from "../shared/codes";
 import { ENEMIES } from "../data/enemies";
 import { distSq } from "../sim/geometry";
@@ -29,6 +29,8 @@ import { Overlays } from "./overlays";
 import { PracticeDebugger } from "./practiceDebugger";
 import { PracticeSetup } from "./practiceSetup";
 import { SettingsPanel } from "./settingsPanel";
+import { StatsPanel } from "./statsPanel";
+import { recordWave, StatsStore, type PlayerStats } from "../save/stats";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
@@ -56,6 +58,14 @@ export class App {
   private readonly saves = new SaveStore(window.localStorage);
   private readonly progressStore = new ProgressStore(window.localStorage);
   private progress = this.progressStore.load();
+  private readonly statsStore = new StatsStore(window.localStorage);
+  private playerStats = this.statsStore.load();
+  /** The endless record celebration shows once per run. */
+  private recordShown = false;
+  /** A level is on screen: the menu pauses it instead of leaving it. */
+  private inLevel = false;
+  /** Pause state to restore when the menu's continue resumes a paused level; null when nothing is paused by the menu. */
+  private resumePaused: boolean | null = null;
   private readonly settingsStore = new SettingsStore(window.localStorage);
   private settings = this.settingsStore.load();
   private pendingSave: SaveState | null = null;
@@ -92,6 +102,7 @@ export class App {
   private readonly sfx = new Sfx();
   private readonly music = new Music();
   private readonly settingsPanel: SettingsPanel;
+  private readonly statsPanel: StatsPanel;
   private lastHull: { levelId: string; hull: number } | null = null;
   private readonly overheated = new Set<number>();
 
@@ -110,12 +121,11 @@ export class App {
 
     sidebar.append(button("☰", "btn-menu", () => this.openMenu(), "btn small menu-btn"));
     this.hud = new Hud(sidebar);
+    this.hud.setBest(this.playerStats.endlessBest);
     this.shop = new Shop(sidebar, (type) => this.pickType(type));
-    sidebar.append(
-      button("WORLD MAP", "btn-world-map", () => this.openWorldMap()),
-      button("SCRIPT HISTORY", "btn-archive", () => this.openArchive()),
-      button("MANUAL", "btn-manual", () => this.manual.open()),
-    );
+    const links = el("div", "side-links");
+    links.append(button("SCRIPT HISTORY", "btn-archive", () => this.openArchive(), "btn small"), button("MANUAL", "btn-manual", () => this.manual.open(), "btn small"));
+    sidebar.append(links);
     this.sidebarLog = new SidebarLog(sidebar, this.logs);
     this.debugger = new PracticeDebugger(sidebar, this.logs, {
       setPaused: (paused) => this.client.send({ type: "setPaused", paused }),
@@ -141,7 +151,9 @@ export class App {
       worldMap: () => this.openWorldMap(),
       tutorial: () => this.startTutorial(),
       settings: () => this.settingsPanel.open(),
+      stats: () => this.statsPanel.open(this.playerStats, this.progress),
     });
+    this.statsPanel = new StatsPanel(stage);
     this.settingsPanel = new SettingsPanel(stage, {
       setSound: (sound) => {
         this.applySound(sound);
@@ -255,6 +267,7 @@ export class App {
     this.client.onDeployed = (id, source) => {
       this.sfx.play("deploy");
       this.rememberCode(id, source);
+      this.saveStats({ ...this.playerStats, deploys: this.playerStats.deploys + 1 });
     };
     this.client.onFatal = (message) => this.overlays.showFatal(message);
     this.client.onEffects = (effects) => {
@@ -276,9 +289,11 @@ export class App {
           this.overlays.toast(`WAVE ${e.wave} CLEARED`);
           this.sfx.play("cleared");
           this.waveReport.show(e.wave, e.stats);
+          this.onWaveStats(e.wave, e.stats);
         }
         else if (e.type === "gameOver") {
           window.setTimeout(() => this.sfx.play("lose", 0.3), 300);
+          this.saveStats({ ...this.playerStats, defeats: this.playerStats.defeats + 1 });
           this.showResult(() => this.overlays.showGameOver(e.wave));
         }
         else if (e.type === "win") this.showResult(() => this.levelCleared(e.result));
@@ -294,6 +309,25 @@ export class App {
     };
   }
 
+  private saveStats(stats: PlayerStats): void {
+    this.playerStats = stats;
+    this.statsStore.write(stats);
+    this.hud.setBest(stats.endlessBest);
+  }
+
+  /** Adds the wave to lifetime stats; passing the endless record pauses for a celebration. */
+  private onWaveStats(wave: number, stats: WaveStats): void {
+    const endless = this.level.id === ENDLESS.id;
+    const previous = this.playerStats.endlessBest;
+    this.saveStats(recordWave(this.playerStats, wave, stats, endless));
+    if (!endless || previous === 0 || wave <= previous || this.recordShown) return;
+    this.recordShown = true;
+    this.client.send({ type: "setPaused", paused: true });
+    this.waveReport.hide();
+    this.sfx.play("cleared");
+    this.overlays.showHighScore(wave, previous, () => this.client.send({ type: "setPaused", paused: false }));
+  }
+
   private showMenu(): void {
     this.pendingSave = this.saves.load();
     const level = this.pendingSave ? levelById(this.pendingSave.levelId) : undefined;
@@ -301,20 +335,32 @@ export class App {
   }
 
   private openMenu(): void {
+    const snap = this.client.snapshot;
+    if (this.inLevel && !this.resultShown && snap) {
+      this.resumePaused = snap.paused;
+      this.client.send({ type: "setPaused", paused: true });
+      this.music.setInGame(false);
+      this.overlays.showMenu({ levelName: this.level.name, wave: snap.phase === "wave" ? snap.wave - 1 : snap.wave });
+      return;
+    }
     this.closeAll();
     this.music.setInGame(false);
     this.showMenu();
   }
 
   private openWorldMap(): void {
+    this.inLevel = false;
+    this.resumePaused = null;
     this.closeAll();
     this.workshop.close();
     this.practiceSetup.close();
     this.music.setInGame(false);
-    this.worldMap.open(this.progress, LEVELS.includes(this.level) ? this.level : undefined);
+    this.worldMap.open(this.progress, LEVELS.includes(this.level) ? this.level : undefined, this.playerStats.endlessBest);
   }
 
   private openPractice(): void {
+    this.inLevel = false;
+    this.resumePaused = null;
     this.closeAll();
     this.worldMap.close();
     this.practiceSetup.open();
@@ -354,6 +400,9 @@ export class App {
     this.path = new Path(this.map.path);
     this.renderer.setMap(this.map);
     this.resultShown = false;
+    this.recordShown = false;
+    this.inLevel = true;
+    this.resumePaused = null;
     this.closeAll();
     this.worldMap.close();
     this.workshop.close();
@@ -369,6 +418,12 @@ export class App {
   }
 
   private continueGame(): void {
+    if (this.resumePaused !== null) {
+      this.client.send({ type: "setPaused", paused: this.resumePaused });
+      this.resumePaused = null;
+      this.music.setInGame(true);
+      return;
+    }
     const save = this.pendingSave;
     const level = save ? levelById(save.levelId) : undefined;
     if (!save || !level) {

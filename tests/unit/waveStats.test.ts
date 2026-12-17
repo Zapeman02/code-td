@@ -37,4 +37,13 @@ describe("wave stats", () => {
     expect(stats.overkill).toBeGreaterThanOrEqual(2 * 3);
     expect(stats.scanSeconds).toBeGreaterThan(0);
   });
+
+  it("counts kills by enemy type, split children included", () => {
+    const stats = playWave([{ type: "splitter", count: 1 }, { type: "basic", count: 2 }], "cannon");
+    const leakedBasics = stats.leaks.filter((l) => l.type === "basic").length;
+    expect(stats.kills.splitter).toBe(1);
+    expect(stats.kills.basic).toBeGreaterThan(0);
+    expect((stats.kills.basic ?? 0) + leakedBasics).toBe(2 + 3);
+    expect(Object.keys(stats.kills).sort()).toEqual(["basic", "splitter"]);
+  });
 });
