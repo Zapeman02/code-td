@@ -519,7 +519,7 @@ export class World {
   }
 
   private leakReason(e: Enemy): string {
-    const seesCamo = this.unlocks.has("radar") || this.turrets.some((t) => t.stats.seesCamo || t.def.type === "radar");
+    const seesCamo = this.turrets.some((t) => t.stats.seesCamo || t.def.type === "radar");
     if (e.has("camo") && !seesCamo) return "Camo: no turret could see it";
     if (e.hits === 0) return "Never hit";
     if (e.has("armored")) return "Armored: normal ammo does a quarter damage";
@@ -597,7 +597,7 @@ export class World {
       }
       return;
     }
-    const radar = this.unlocks.has("radar") || t.stats.seesCamo;
+    const radar = t.stats.seesCamo;
     const range = t.range;
     const visible = t.visible;
     visible.length = 0;
@@ -888,8 +888,8 @@ export class World {
 
   /** Enemies anywhere on the map a turret's code may pick, first = furthest along the road. */
   private globalTargets(t: Turret): Enemy[] {
-    const sees = this.unlocks.has("radar") || t.stats.seesCamo;
-    return this.enemies.filter((e) => e.alive && (sees || !e.has("camo"))).sort((a, b) => b.dist - a.dist);
+    const sees = t.stats.seesCamo;
+    return this.enemies.filter((e) => e.alive && (sees || !e.has("camo") || e.revealed || e.pingLeft > 0)).sort((a, b) => b.dist - a.dist);
   }
 
   private updateMissile(p: Projectile): void {

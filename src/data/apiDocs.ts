@@ -283,7 +283,7 @@ export const TRAIT_DOCS: readonly { trait: string; effect: string; counter: stri
   { trait: "shielded", effect: "First hit only breaks the shield.", counter: "Fast cheap shots, then the real damage" },
   { trait: "fast", effect: "Moves quickly; Cannon shells miss it.", counter: "Cryo slow, high rate, predict()" },
   { trait: "splitter", effect: "Splits into 3 bikes when destroyed.", counter: 'ammo=Ammo.explosive (Cannon, ×1.5 damage)' },
-  { trait: "camo", effect: "Not in enemies at all.", counter: "Radar unlock" },
+  { trait: "camo", effect: "Not in enemies unless something sees through it.", counter: "Sniper Thermal Scope, Radar turret (reveal, ping)" },
   { trait: "regen", effect: "Heals 2 hp/s after 1.5 s without damage.", counter: "Focus one target (turret.memory)" },
   { trait: "boss", effect: "Huge hp, armored and regen.", counter: "Pierce + focus fire from several turrets" },
 ];

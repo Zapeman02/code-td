@@ -9,6 +9,8 @@ import { button, el, setText, toggleClass } from "./dom";
 const ICON_W = 40;
 const ICON_H = 30;
 const ICON_RES = 2;
+/** Names longer than this get a smaller font so they stay on one line. */
+const LONG_NAME = 11;
 /** Turrets per shop page; the arrows flip to the next chapter's turrets. */
 const PAGE_SIZE = 4;
 /** One page per wheel gesture, so a trackpad swipe doesn't flip through every page. */
@@ -57,7 +59,7 @@ export class Shop {
         ctx.scale(ICON_RES, ICON_RES);
         drawTurretIcon(ctx, type, 14, ICON_H / 2);
       }
-      card.append(icon, el("div", "card-name", def.name.toUpperCase()), el("div", "price", String(def.cost)));
+      card.append(icon, el("div", def.name.length > LONG_NAME ? "card-name long" : "card-name", def.name.toUpperCase()), el("div", "price", String(def.cost)));
       card.addEventListener("click", () => this.onPick(type));
       card.addEventListener("mouseenter", () => this.showTooltip(type, card));
       card.addEventListener("mouseleave", () => this.tooltip.classList.add("hidden"));

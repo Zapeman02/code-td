@@ -46,6 +46,8 @@ button:disabled { cursor: default; }
 .shop-arrow:hover { color: var(--bone); border-color: var(--sand-d); }
 .card { background: linear-gradient(#352d27, #241e1a); border: 1px solid #0a0807; box-shadow: inset 0 1px 0 #54473b; padding: 8px 6px 6px; text-align: center; font-size: 17px; letter-spacing: 2px; cursor: pointer; user-select: none; }
 .card canvas { display: block; margin: 0 auto 4px; }
+.card-name { white-space: nowrap; }
+.card-name.long { font-size: 12px; letter-spacing: 1px; line-height: 17px; }
 .card .price { font-size: 14px; color: var(--water); letter-spacing: 1px; }
 .card.sel { border-color: var(--rust-l); box-shadow: inset 0 0 0 1px var(--rust-l); }
 .card.disabled { opacity: 0.45; }

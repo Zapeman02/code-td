@@ -91,9 +91,9 @@ const CHAPTERS: readonly ChapterSpec[] = [
   { chapter: 4, prefix: "r", theme: "rust", unlock: "barricade", names: ["Red Mouth", "Oxide Pass", "Scrap Gulch", "Iron Teeth", "Rust Falls", "The Scrap Tyrant"],
     pool: ["basic", "fast", "splitter", "shielded", "regen"], startWater: 2200, size: 1.2, hpMul: 1.2, easier: [2] },
   { chapter: 5, prefix: "g", theme: "glass", unlock: "radar_dish", names: ["Shard Field", "Mirror Flats", "Prism Road", "Glare Basin", "Crystal Wash", "The Glass Ghost"],
-    pool: ["fast", "camo", "camo", "regen", "armored"], startWater: 2400, size: 1.2, hpMul: 1.3, easier: [1, 5] },
+    pool: ["fast", "camo", "regen", "camo", "armored"], startWater: 2400, size: 1.2, hpMul: 1.3, easier: [0, 1, 5] },
   { chapter: 6, prefix: "t", theme: "toxic", unlock: "spotter", names: ["Sludge Gate", "Bile Run", "Fume Pits", "Rot Basin", "Acid Line", "The Last Warlord"],
-    pool: ["shielded", "splitter", "camo", "regen", "armored"], startWater: 2600, size: 1.2, hpMul: 1.4, easier: [0] },
+    pool: ["shielded", "splitter", "camo", "regen", "armored"], startWater: 2600, size: 1.2, hpMul: 1.4, easier: [0, 5] },
 ];
 
 /** Pools per level in a chapter: some levels leave little room to build. */
@@ -186,7 +186,7 @@ export const LEVELS: readonly LevelDef[] = [
     [g("splitter", 14, 0.7), g("armored", 10, 0.7, 3)],
     [g("splitter", 18, 0.6), g("fast", 25, 0.3, 2), g("shielded", 12, 0.5, 5)],
   ]),
-  level("l7", "Ghost Dunes", 2, 1400, ["radar"], 18, { x: 990, y: 270 }, [
+  level("l7", "Ghost Dunes", 2, 1400, [], 18, { x: 990, y: 270 }, [
     [g("camo", 5, 1.1), g("basic", 15, 0.5, 2)],
     [g("camo", 8, 0.8), g("shielded", 10, 0.6, 3)],
     [g("fast", 25, 0.3), g("camo", 8, 0.9, 4)],
@@ -194,11 +194,11 @@ export const LEVELS: readonly LevelDef[] = [
     [g("camo", 18, 0.5), g("armored", 12, 0.6, 3)],
     [g("camo", 24, 0.4), g("splitter", 12, 0.6, 2), g("shielded", 15, 0.5, 5)],
   ]),
-  level("l8", "The Warlord", 3, 1800, ["predictor"], 20, { x: 1150, y: 160 }, [
+  level("l8", "The Warlord", 3, 2000, ["predictor"], 20, { x: 1150, y: 160 }, [
     [g("regen", 6, 1.3), g("armored", 8, 0.7, 3)],
     [g("regen", 6, 1.1), g("splitter", 6, 0.9, 3), g("camo", 5, 0.8, 6)],
     [g("shielded", 20, 0.4), g("regen", 8, 0.9, 4)],
-    [g("splitter", 15, 0.6), g("camo", 15, 0.5, 3)],
+    [g("splitter", 15, 0.6), g("camo", 8, 0.7, 3)],
     [g("regen", 15, 0.7), g("armored", 18, 0.5, 3), g("fast", 30, 0.2, 6)],
     [g("boss", 1, 1), g("armored", 8, 0.7, 3)],
   ]),

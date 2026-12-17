@@ -97,8 +97,21 @@ function spotsFor(world: World): { x: number; y: number }[] {
   return spots.sort((a, b) => a.d - b.d);
 }
 
-function buildPhase(world: World, spots: readonly { x: number; y: number }[], placed: { n: number }, order: readonly TurretType[]): void {
+function buildPhase(world: World, spots: readonly { x: number; y: number }[], placed: { n: number }, order: readonly TurretType[], needsCamo = false): void {
   for (;;) {
+    // A player facing camo buys camo sight (the Sniper's Thermal Scope) before anything else.
+    // With a Radar unlocked, one goes down first: it reveals camo for everyone near it.
+    if (needsCamo && order.includes("radar") && !world.turrets.some((t) => t.def.type === "radar") && placed.n < spots.length) {
+      if (world.placeTurret("radar", spots[placed.n].x, spots[placed.n].y).ok) {
+        placed.n++;
+        continue;
+      }
+    }
+    if (needsCamo && !world.turrets.some((t) => t.stats.seesCamo)) {
+      const sight = world.turrets.flatMap((t) => ([0, 1] as const).map((path) => ({ t, path })))
+        .find(({ t, path }) => !tierBlock(t.tiers, path, world.tierUnlocks[t.def.type]) && t.def.paths[path].tiers[t.tiers[path]].mods.camoSight);
+      if (sight && world.upgradeTurret(sight.t.id, sight.path).ok) continue;
+    }
     if (placed.n < spots.length) {
       const type = order[placed.n % order.length];
       const spot = spots[placed.n];
@@ -155,7 +168,7 @@ function playLevel(level: LevelDef, smart: boolean): GameResult {
   let gameOverWave: number | null = null;
 
   for (let wave = 1; wave <= level.waves.length; wave++) {
-    buildPhase(world, spots, placed, order);
+    buildPhase(world, spots, placed, order, smart && level.waves[wave - 1].some((g) => g.enemy === "camo"));
     world.startWave();
     for (let i = 0; i < MAX_WAVE_SECONDS / DT && world.phase === "wave"; i++) world.step();
     rows.push({ wave, hull: world.hull, water: Math.floor(world.water), turrets: world.turrets.length });

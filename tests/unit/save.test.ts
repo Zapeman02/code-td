@@ -51,14 +51,14 @@ describe("world save", () => {
     const state = JSON.parse(JSON.stringify(serializeWorld(w))) as unknown;
     expect(isSaveState(state)).toBe(true);
     const brain = new FakeBrain();
-    const r = restoreWorld(brain, state as SaveState, ["radar"]);
+    const r = restoreWorld(brain, state as SaveState, ["thermal"]);
     expect(r.water).toBe(w.water);
     expect(r.hull).toBe(17);
     expect(r.level.id).toBe("l1");
     expect(r.wave).toBe(4);
     expect(r.autoStart).toBe(true);
-    expect([...r.unlocks]).toEqual(["radar"]);
-    expect(brain.unlocks.has("radar")).toBe(true);
+    expect([...r.unlocks]).toEqual(["thermal"]);
+    expect(brain.unlocks.has("thermal")).toBe(true);
     expect(r.turrets).toHaveLength(2);
     for (const t of w.turrets) {
       const q = r.getTurret(t.id);

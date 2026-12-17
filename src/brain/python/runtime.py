@@ -20,7 +20,7 @@ ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress
 FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
-                "thermal": "Thermal Sensor", "memory": "Memory Module", "radar": "Radar", "predictor": "Predictor"}
+                "thermal": "Thermal Sensor", "memory": "Memory Module", "predictor": "Predictor"}
 BASE_ATTRS = {"id", "x", "y", "angle", "type", "level", "has", "fuel"}
 SAFE_METHODS = {"append", "pop", "insert", "remove", "index", "count", "sort", "reverse", "copy", "clear",
                 "get", "keys", "values", "items", "setdefault", "update", "add", "discard",

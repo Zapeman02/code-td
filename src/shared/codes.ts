@@ -23,7 +23,7 @@ export type Ammo = (typeof AMMO_TYPES)[number];
 export const SCAN_MODES = ["spin", "sweep", "hold"] as const;
 export type ScanMode = (typeof SCAN_MODES)[number];
 
-export const UNLOCK_KEYS = ["health", "traits", "tracking", "thermal", "memory", "radar", "predictor", "missile", "purifier", "barricade", "radar_dish", "spotter"] as const;
+export const UNLOCK_KEYS = ["health", "traits", "tracking", "thermal", "memory", "predictor", "missile", "purifier", "barricade", "radar_dish", "spotter"] as const;
 export type UnlockKey = (typeof UNLOCK_KEYS)[number];
 
 export const TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo", "missile", "purifier", "barricade", "radar", "spotter"] as const;

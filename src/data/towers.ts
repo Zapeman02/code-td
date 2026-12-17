@@ -15,7 +15,7 @@ export interface UpgradeMods {
   /** Bomblets each shell drops on impact. */
   clusterAdd?: number;
   abilityCooldownMul?: number;
-  /** Sees camo enemies without the Radar unlock. */
+  /** Sees camo enemies. */
   camoSight?: boolean;
   /** Missiles launched per shot. */
   salvoAdd?: number;
