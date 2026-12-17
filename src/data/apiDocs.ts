@@ -214,7 +214,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
   { id: "turret.id", group: "turret", label: ".id", signature: "turret.id", summary: "Unique turret number.", description: "Same number as in the turret's name (GUNNER-03 → 3).", examples: ["print(turret.id)"] },
   { id: "turret.x", group: "turret", label: ".x .y", signature: "turret.x, turret.y", summary: "Position on the map in px.", description: "The map is 1000 × 720 px. (0, 0) is the top-left corner.", examples: ["dx = enemies[0].x - turret.x"] },
   { id: "turret.angle", group: "turret", label: ".angle", signature: "turret.angle", summary: "Direction the turret faces, in degrees.", description: "0 = right, 90 = down, 180 = left, 270 = up. Always 0 – 360.", examples: ["print(turret.angle)"] },
-  { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper" or "cryo".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo=Ammo.explosive)'] },
+  { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper", "cryo", "missile", "purifier", "barricade", "radar" or "spotter".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo=Ammo.explosive)'] },
   { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade tiers bought, both paths together (0 – 5).", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
   {
     id: "turret.has",

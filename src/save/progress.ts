@@ -1,4 +1,4 @@
-import { LEVELS, type LevelDef } from "../data/levels";
+import { LEVELS, turretChapter, type LevelDef } from "../data/levels";
 import type { LevelResult } from "../sim/world";
 import { MAX_TIER, TURRETS, hookStub, type Tiers } from "../data/towers";
 import { DEFAULT_CODE, TURRET_TYPES, type TurretType, type UnlockKey } from "../shared/codes";
@@ -29,6 +29,10 @@ export function starCount(p: Progress, id: string): number {
 
 export function totalStars(p: Progress): number {
   return LEVELS.reduce((n, l) => n + starCount(p, l.id), 0);
+}
+
+export function maxStars(): number {
+  return LEVELS.length * 3;
 }
 
 export function isLevelOpen(p: Progress, level: LevelDef): boolean {
@@ -78,7 +82,7 @@ export function isTurretOpen(p: Progress, type: TurretType): boolean {
 }
 
 export function tierLock(p: Progress, type: TurretType, path: 0 | 1, index: number): string | null {
-  if (!isTurretOpen(p, type)) return "Unlocks in chapter 2";
+  if (!isTurretOpen(p, type)) return `Unlocks in chapter ${turretChapter(type) ?? "?"}`;
   const have = unlockedTiers(p, type)[path];
   if (index < have) return "Unlocked";
   if (index > have) return `Unlock tier ${index} first`;

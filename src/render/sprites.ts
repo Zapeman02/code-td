@@ -139,6 +139,31 @@ const BASE_DRAW: Record<TurretType, Draw> = {
     hatch(ctx, -23, 13, 46, 10);
     for (const [x, y] of [[-17, -17], [17, -17], [-17, 7], [17, 7]]) rivet(ctx, x, y);
   },
+  purifier: (ctx) => {
+    shadow(ctx, 26);
+    circle(ctx, 23, "#3b322b", "#16110d");
+    circle(ctx, 17, "#2f5f6a", "#16110d");
+    for (let i = 0; i < 8; i++) {
+      const t = (i / 8) * Math.PI * 2;
+      rivet(ctx, Math.cos(t) * 20, Math.sin(t) * 20);
+    }
+  },
+  barricade: (ctx) => {
+    shadow(ctx, 26);
+    polygon(ctx, [-24, -14, 0, -24, 24, -14, 24, 14, 0, 24, -24, 14], "#4a3e33", "#16110d", 2);
+    for (const [x, y] of [[-16, -9], [16, -9], [-16, 9], [16, 9]]) rivet(ctx, x, y);
+  },
+  radar: (ctx) => {
+    shadow(ctx, 25);
+    box(ctx, -22, -22, 44, 44, "#3b322b", "#16110d", 2);
+    hatch(ctx, -22, -22, 44, 8);
+    for (const [x, y] of [[-16, 16], [16, 16]]) rivet(ctx, x, y);
+  },
+  spotter: (ctx) => {
+    shadow(ctx, 22);
+    polygon(ctx, [0, -24, 22, 12, -22, 12], "#3b322b", "#16110d", 2);
+    for (const [x, y] of [[0, -14], [13, 7], [-13, 7]]) rivet(ctx, x, y);
+  },
 };
 
 type HeadDraw = (ctx: CanvasRenderingContext2D, a: number, b: number) => void;
@@ -163,6 +188,14 @@ export function barrelLength(type: TurretType, tiers: Tiers): number {
     case "cryo":
       return a >= 2 ? 42 : 34;
     case "missile":
+      return 30;
+    case "purifier":
+      return 26;
+    case "barricade":
+      return 34;
+    case "radar":
+      return 24;
+    case "spotter":
       return 30;
   }
 }
@@ -265,6 +298,77 @@ const HEAD_DRAW: Record<TurretType, HeadDraw> = {
     }
     if (b >= 3) box(ctx, 22, -h / 2 - 2, 4, h + 4, "#e0643a", "#16110d", 1);
     box(ctx, -8, -5, 10, 10, "#3a3530", "#0e0b09");
+  },
+  // A: Fine mesh → Reverse osmosis → Distillery. B: Wet ground → Coolant line → Steam vent.
+  purifier: (ctx, a, b) => {
+    if (b >= 1) for (const [x, y] of [[-18, -14], [-20, 10], [-10, 18]]) dot(ctx, x, y, 3, "#7fc4d8");
+    if (b >= 2) for (const y of [-15, 11]) box(ctx, -22, y, 18, 4, "#8a7a68", "#16110d", 1);
+    box(ctx, 8, -4, 18, 8, "#2a2420", "#0e0b09");
+    dot(ctx, 26, 0, 4, "#7fc4d8", "#16110d", 1);
+    if (a >= 2) dot(ctx, -6, -10, 6, "#4f8fa8", "#16110d");
+    circle(ctx, 11, "#4f8fa8", "#16110d", 1.5);
+    if (a >= 1) {
+      ctx.strokeStyle = "#c9e3e6";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const d of [-5, 0, 5]) {
+        ctx.moveTo(d, -9);
+        ctx.lineTo(d, 9);
+        ctx.moveTo(-9, d);
+        ctx.lineTo(9, d);
+      }
+      ctx.stroke();
+    }
+    if (a >= 3) {
+      ctx.strokeStyle = "#c8642a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (b >= 3) box(ctx, -4, 10, 8, 10, "#5a4c3f", "#16110d", 1);
+  },
+  // A: Spike mat → Razor wire → Kill zone. B: Booby trap → Reinforced → Claymore.
+  barricade: (ctx, a, b) => {
+    box(ctx, 0, -4, 26, 8, "#2a2420", "#0e0b09", 1.5);
+    const w = b >= 2 ? 26 : 20;
+    box(ctx, 24, -w / 2, 8, w, "#c9a46a", "#16110d", 1.5);
+    for (let y = -w / 2 + 2; y < w / 2 - 2; y += 6) box(ctx, 24, y, 8, 3, "#2a2420");
+    if (a >= 1) for (let y = -w / 2 + 3; y < w / 2; y += 6) polygon(ctx, [32, y - 2, 37, y, 32, y + 2], "#d9cfbd", "#16110d", 1);
+    if (a >= 2) box(ctx, 22, -w / 2 - 2, 2, w + 4, "#8a7a68");
+    box(ctx, -12, -12, 24, 24, "#6a5a48", "#16110d", 2);
+    if (a >= 3) dot(ctx, 0, 0, 5, "#c8642a", "#16110d", 1);
+    if (b >= 1) dot(ctx, -8, 8, 3.5, "#3a3530", "#e0643a", 1.5);
+    if (b >= 3) dot(ctx, -8, -8, 3.5, "#3a3530", "#e0643a", 1.5);
+  },
+  // A: Big dish → Long echo → Sky sweep. B: Fast cycle → Wide ping → Jammer.
+  radar: (ctx, a, b) => {
+    const r = a >= 1 ? 20 : 16;
+    ctx.fillStyle = "#8a7a68";
+    ctx.strokeStyle = "#16110d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-6, 0, r, -Math.PI / 2.4, Math.PI / 2.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    box(ctx, -6, -2, 20, 4, "#2a2420", "#0e0b09", 1);
+    dot(ctx, 16, 0, 3.5, a >= 2 ? "#7fc4d8" : "#d9cfbd", "#16110d", 1);
+    if (a >= 3) dot(ctx, -10, -r + 2, 3, "#e0643a", "#16110d", 1);
+    if (b >= 1) box(ctx, -16, -6, 6, 12, "#3a3530", "#0e0b09", 1);
+    if (b >= 2) for (const y of [-r + 4, r - 7]) box(ctx, -4, y, 10, 3, "#c9a46a");
+    if (b >= 3) dot(ctx, -13, 0, 4, "#c8642a", "#16110d", 1);
+  },
+  // A: Rangefinder → Relay → Overwatch. B: Laser mark → Steady hands → Fire plan.
+  spotter: (ctx, a, b) => {
+    for (const y of [-6, 6]) box(ctx, 0, y - 3.5, a >= 1 ? 24 : 18, 7, "#2a2420", "#0e0b09", 1.5);
+    for (const y of [-6, 6]) dot(ctx, a >= 1 ? 24 : 18, y, 3.5, "#7fc4d8", "#16110d", 1);
+    box(ctx, -9, -11, 12, 22, "#6a5a48", "#16110d", 2);
+    if (a >= 2) box(ctx, -14, -2, 6, 4, "#8a7a68", "#16110d", 1);
+    if (a >= 3) dot(ctx, -3, 0, 4, "#c9e3e6", "#16110d", 1);
+    if (b >= 1) box(ctx, 4, -1, 26, 2, "#e0643a");
+    if (b >= 2) box(ctx, -7, 11, 8, 5, "#3a3530", "#0e0b09", 1);
+    if (b >= 3) box(ctx, -7, -16, 8, 5, "#c8642a", "#16110d", 1);
   },
 };
 

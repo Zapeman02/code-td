@@ -12,6 +12,7 @@ test("practice simulator: print console, pause, step and inspect", async ({ page
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
 
+  await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-practice").click();
   await expect(page.getByTestId("practice-setup")).toBeVisible();
   await page.getByTestId("practice-tier-0-3").click();
@@ -46,6 +47,7 @@ test("wave report after a wave, hotkey list on ?", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-practice").click();
   await page.getByTestId("btn-practice-start").click();
   await page.getByTestId("speed-3").click();

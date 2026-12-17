@@ -6,7 +6,7 @@ const FADE_STEP_S = 0.05;
 
 /** One looping track, quieter in levels. Starts on the first user gesture (autoplay rules). */
 export class Music {
-  private readonly audio = new Audio("/music/menu.mp3");
+  private readonly audio = new Audio("music/menu.mp3");
   private volume = 0.5;
   private muted = false;
   private inGame = false;

@@ -7,6 +7,7 @@ import {
   EFFECT_STRIDE,
   ENEMY_FLAG,
   ENEMY_STRIDE,
+  PROJECTILE_KINDS,
   PROJECTILE_STRIDE,
   type TurretView,
 } from "../worker/protocol";
@@ -42,6 +43,9 @@ const ghostView: TurretView = {
   heat: 0, tiers: [0, 0], cpuLevel: 0, cpuBudget: 0, coolLevel: 0, state: "idle",
   lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0, queued: false, dps: 0, abilityReady: false,
 };
+
+const CROSSHAIR = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const BARRICADE = PROJECTILE_KINDS.indexOf("barricade");
 
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -122,12 +126,190 @@ export class Renderer {
         else if (ui.showAllCones) this.drawCone(t.x, t.y, t.angle, t.width, t.range, false);
       }
       this.drawScorch(now);
+      this.drawProjectiles(client.projectiles, true);
       this.drawEnemies(client.enemies);
+      this.drawBunkers();
       for (let i = 0; i < turrets.length; i++) this.drawTurretFull(turrets[i], now);
-      this.drawProjectiles(client.projectiles);
+      this.drawProjectiles(client.projectiles, false);
     }
     this.drawEffects(now);
     if (ui.placement) this.drawGhost(ui.placement);
+  }
+
+  /** A road that starts or ends inside the map runs into a bunker; drawn over enemies so they vanish into it. */
+  private drawBunkers(): void {
+    const p = this.map.path;
+    const ends = [
+      { at: p[p.length - 1], from: p[p.length - 2] },
+      { at: p[0], from: p[1] },
+    ];
+    for (const { at, from } of ends) {
+      if (at.x < 0 || at.y < 0 || at.x > this.map.width || at.y > this.map.height) continue;
+      this.drawBunker(at.x, at.y, Math.atan2(at.y - from.y, at.x - from.x));
+    }
+  }
+
+  /** Half-buried concrete bunker; local +x points away from the road, the mouth faces -x. */
+  private drawBunker(x: number, y: number, a: number): void {
+    const ctx = this.ctx;
+    const half = this.map.pathWidth / 2 + 6;
+    const front = -14;
+    const back = 54;
+    const side = half + 20;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+
+    // Earth heaped over the bunker.
+    const mound = ctx.createRadialGradient(10, -10, 8, 20, 0, side + 18);
+    mound.addColorStop(0, "#8a6a44");
+    mound.addColorStop(1, "#5a4129");
+    ctx.fillStyle = mound;
+    ctx.strokeStyle = "#3a2a1a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(front - 4, -side - 8);
+    ctx.bezierCurveTo(back, -side - 18, back + 24, -10, back + 18, 0);
+    ctx.bezierCurveTo(back + 24, 10, back, side + 18, front - 4, side + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(40,28,16,0.35)";
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.arc(back + 6 - (i % 3) * 6, -side + 4 + i * ((2 * side - 8) / 8), 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sandbags along both sides of the mouth.
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const row = i < 3 ? 0 : 1;
+        const bx = front - 8 - (i % 3) * 12 - row * 6;
+        const by = dir * (half + 8 + row * 8);
+        ctx.fillStyle = "#9c8a62";
+        ctx.strokeStyle = "#4d4130";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 7, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Concrete shell with a cast shadow (shadow offsets ignore the transform, so they stay down-right).
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 8 * this.dpr;
+    ctx.shadowOffsetX = 4 * this.dpr;
+    ctx.shadowOffsetY = 5 * this.dpr;
+    ctx.fillStyle = "#77736b";
+    ctx.beginPath();
+    ctx.moveTo(front, -side);
+    ctx.lineTo(back - 10, -side + 6);
+    ctx.quadraticCurveTo(back, 0, back - 10, side - 6);
+    ctx.lineTo(front, side);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = "#2b2926";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Roof slab, lit from the top-left.
+    const roof = ctx.createLinearGradient(0, -side, 0, side);
+    roof.addColorStop(0, "#a29d92");
+    roof.addColorStop(1, "#6e6a62");
+    ctx.fillStyle = roof;
+    ctx.beginPath();
+    ctx.moveTo(front + 8, -side + 6);
+    ctx.lineTo(back - 14, -side + 10);
+    ctx.quadraticCurveTo(back - 5, 0, back - 14, side - 10);
+    ctx.lineTo(front + 8, side - 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(40,38,34,0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(front + 20, -side + 7);
+    ctx.lineTo(front + 20, side - 7);
+    ctx.moveTo(10, -6);
+    ctx.lineTo(16, 2);
+    ctx.lineTo(13, 9);
+    ctx.stroke();
+
+    // Vent and warning lamp on the roof.
+    ctx.fillStyle = "#3a3733";
+    ctx.beginPath();
+    ctx.arc(22, -half + 6, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#5c5851";
+    ctx.fillRect(19.5, -half + 5, 5, 2);
+    const blink = Math.sin(performance.now() / 300) > 0;
+    ctx.fillStyle = blink ? "#ff4a2a" : "#7a2a1c";
+    if (blink) {
+      ctx.shadowColor = "rgba(255,80,40,0.9)";
+      ctx.shadowBlur = 10 * this.dpr;
+    }
+    ctx.beginPath();
+    ctx.arc(22, half - 6, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+
+    // Tunnel mouth: dark and deeper towards the inside.
+    const depth = ctx.createLinearGradient(front - 2, 0, front + 18, 0);
+    depth.addColorStop(0, "#2a2622");
+    depth.addColorStop(1, "#050404");
+    ctx.fillStyle = depth;
+    ctx.beginPath();
+    ctx.moveTo(front - 2, -half);
+    ctx.lineTo(front + 24, -half + 9);
+    ctx.quadraticCurveTo(front + 30, 0, front + 24, half - 9);
+    ctx.lineTo(front - 2, half);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#4a4740";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Concrete pillars either side of the mouth.
+    for (const dir of [-1, 1]) {
+      ctx.fillStyle = "#8f8a80";
+      ctx.strokeStyle = "#2b2926";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(front - 10, dir > 0 ? half - 1 : -half - 8, 12, 9);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Lintel with hazard stripes framing the mouth.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(front - 4, -half + 1, 4, 2 * half - 2);
+    ctx.clip();
+    ctx.fillStyle = "#d9a63a";
+    ctx.fillRect(front - 4, -half + 1, 4, 2 * half - 2);
+    ctx.fillStyle = "#1a1714";
+    for (let yy = -half - 10; yy < half + 10; yy += 9) {
+      ctx.beginPath();
+      ctx.moveTo(front - 6, yy);
+      ctx.lineTo(front, yy + 6);
+      ctx.lineTo(front, yy + 10.5);
+      ctx.lineTo(front - 6, yy + 4.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = "#2b2926";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(front - 4, -half + 1, 4, 2 * half - 2);
+
+    // Shadow spilling out of the mouth onto the road.
+    const spill = ctx.createLinearGradient(front - 40, 0, front - 6, 0);
+    spill.addColorStop(0, "rgba(0,0,0,0)");
+    spill.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = spill;
+    ctx.fillRect(front - 40, -half + 4, 34, 2 * half - 8);
+    ctx.restore();
   }
 
   private drawCone(x: number, y: number, angle: number, width: number, range: number, selected: boolean): void {
@@ -203,6 +385,33 @@ export class Renderer {
         ctx.stroke();
       }
       if (camo) ctx.globalAlpha = 1;
+      if ((flags & ENEMY_FLAG.pinged) !== 0) {
+        ctx.strokeStyle = "rgba(127,196,216,0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if ((flags & ENEMY_FLAG.designated) !== 0) {
+        const r = radius + 7;
+        ctx.strokeStyle = "#e0643a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (const [dx, dy] of CROSSHAIR) {
+          ctx.moveTo(x + dx * r, y + dy * r);
+          ctx.lineTo(x + dx * (r - 6), y + dy * (r - 6));
+        }
+        ctx.stroke();
+      }
+      if ((flags & ENEMY_FLAG.marked) !== 0) {
+        ctx.strokeStyle = "#7fc4d8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash(DASH_SHIELD);
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash(NO_DASH);
+      }
       if ((flags & ENEMY_FLAG.shield) !== 0) {
         const h = heading * DEG;
         ctx.strokeStyle = "#c9e3e6";
@@ -274,10 +483,12 @@ export class Renderer {
     }
   }
 
-  private drawProjectiles(buf: Float32Array): void {
+  /** ground: barricades only, drawn under the enemies; otherwise everything else. */
+  private drawProjectiles(buf: Float32Array, ground: boolean): void {
     const ctx = this.ctx;
     for (let i = 0; i + PROJECTILE_STRIDE <= buf.length; i += PROJECTILE_STRIDE) {
       const kind = buf[i];
+      if ((kind === BARRICADE) !== ground) continue;
       const x = buf[i + 1];
       const y = buf[i + 2];
       if (kind === 0) {
@@ -300,6 +511,8 @@ export class Renderer {
         ctx.fill();
       } else if (kind === 3) {
         this.drawMissile(x, y, buf[i + 3] * DEG);
+      } else if (kind === BARRICADE) {
+        this.drawBarricade(x, y, buf[i + 3] * DEG);
       } else {
         ctx.fillStyle = "#cfe6ee";
         ctx.beginPath();
@@ -307,6 +520,24 @@ export class Renderer {
         ctx.fill();
       }
     }
+  }
+
+  /** A striped plank across the road; `a` is the road direction. */
+  private drawBarricade(x: number, y: number, a: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fillRect(-3, -22, 9, 48);
+    ctx.fillStyle = "#c9a46a";
+    ctx.strokeStyle = "#16110d";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-4, -24, 8, 48);
+    ctx.strokeRect(-4, -24, 8, 48);
+    ctx.fillStyle = "#2a2420";
+    for (let s = -22; s < 22; s += 8) ctx.fillRect(-4, s, 8, 4);
+    ctx.restore();
   }
 
   private drawMissile(x: number, y: number, a: number): void {

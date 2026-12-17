@@ -1,6 +1,7 @@
 import { TURRETS, type UpgradeTier } from "../data/towers";
 import { starsAvailable, tierLock, type Progress } from "../save/progress";
-import { TURRET_TYPES, type TurretType } from "../shared/codes";
+import type { TurretType } from "../shared/codes";
+import { RELEASED_TURRETS } from "../data/levels";
 import { button, el } from "./dom";
 import { padlockIcon } from "./svg";
 
@@ -53,14 +54,14 @@ export class Workshop {
     this.stars.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${starsAvailable(p)} AVAILABLE`));
     this.stars.dataset.testid = "workshop-stars";
     this.progress = p;
-    const pages = Math.ceil(TURRET_TYPES.length / PAGE_SIZE);
-    const shown = TURRET_TYPES.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
+    const pages = Math.ceil(RELEASED_TURRETS.length / PAGE_SIZE);
+    const shown = RELEASED_TURRETS.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
     this.grid.replaceChildren(...shown.map((type) => this.tree(p, type)));
     this.pageText.textContent = `${this.page + 1} / ${pages}`;
   }
 
   private turn(delta: number): void {
-    const pages = Math.ceil(TURRET_TYPES.length / PAGE_SIZE);
+    const pages = Math.ceil(RELEASED_TURRETS.length / PAGE_SIZE);
     this.page = (this.page + delta + pages) % pages;
     if (this.progress) this.render(this.progress);
   }

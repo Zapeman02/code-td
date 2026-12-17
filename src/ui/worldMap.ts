@@ -1,9 +1,9 @@
 import { ENEMIES } from "../data/enemies";
-import { LEVELS, newEnemies, type LevelDef } from "../data/levels";
-import { MAPS } from "../data/maps";
+import { AREAS, LEVELS, dailyLevel, levelMap, newEnemies, type LevelDef } from "../data/levels";
+import type { MapDef } from "../data/maps";
 import { UNLOCKS } from "../data/unlocks";
 import { renderBackground } from "../render/background";
-import { isCleared, isEndlessOpen, isLevelOpen, starsAvailable, totalStars, type Progress } from "../save/progress";
+import { isCleared, isEndlessOpen, isLevelOpen, maxStars, starsAvailable, totalStars, type Progress } from "../save/progress";
 import { button, el } from "./dom";
 import { padlockIcon, svg } from "./svg";
 
@@ -13,6 +13,7 @@ const STAR_LABELS = ["CLEAR ALL WAVES", "NO LEAKS", (l: LevelDef) => `LONGEST SC
 export interface WorldMapActions {
   play(level: LevelDef): void;
   endless(): void;
+  daily(): void;
   tutorial(): void;
   workshop(): void;
   practice(): void;
@@ -36,32 +37,49 @@ export class WorldMap {
   private readonly card = el("div", "plate level-card");
   private readonly total = el("div", "world-total");
   private readonly endlessBtn: HTMLButtonElement;
+  private readonly dailyBtn: HTMLButtonElement;
   private readonly workshopBtn: HTMLButtonElement;
   private readonly nextArea = el("button", "area-arrow");
-  private readonly previews = new Map<number, string>();
+  private readonly prevArea = el("button", "area-arrow left");
+  private readonly modes = el("div", "world-modes hidden");
+  private readonly areaLabel = el("small");
+  private readonly areaName = el("div");
+  private readonly trailHost = el("div");
+  private readonly previews = new Map<MapDef, string>();
   private progress: Progress | null = null;
   private selected: LevelDef = LEVELS[0];
+  private chapter = 1;
 
   constructor(stage: HTMLElement, private readonly actions: WorldMapActions) {
     this.root.dataset.testid = "world-map";
     const head = el("div", "world-head");
     const title = el("div", "world-title");
-    title.append(el("small", undefined, "AREA 1"), el("div", undefined, LEVELS[0].area.toUpperCase()));
+    title.append(this.areaLabel, this.areaName);
     this.endlessBtn = button("ENDLESS", "btn-endless", () => this.actions.endless());
+    this.dailyBtn = button("DAILY", "btn-daily", () => this.actions.daily());
     this.workshopBtn = button("WORKSHOP", "btn-workshop", () => this.actions.workshop());
-    const right = el("div", "world-head-right");
-    right.append(
-      this.total,
-      this.workshopBtn,
+    // Side modes sit in one drop-down so the map header stays short.
+    this.modes.append(
+      this.dailyBtn,
+      this.endlessBtn,
       button("PRACTICE", "btn-practice", () => this.actions.practice()),
       button("TUTORIAL", "btn-world-tutorial", () => this.actions.tutorial()),
-      this.endlessBtn,
-      button("MENU", "btn-world-menu", () => this.actions.menu()),
     );
+    this.modes.addEventListener("click", () => this.modes.classList.add("hidden"));
+    const modesWrap = el("div", "world-modes-wrap");
+    modesWrap.append(button("MODES ▾", "btn-modes", () => this.modes.classList.toggle("hidden")), this.modes);
+    this.root.addEventListener("click", (ev) => {
+      if (!modesWrap.contains(ev.target as Node)) this.modes.classList.add("hidden");
+    });
+    const right = el("div", "world-head-right");
+    right.append(this.total, this.workshopBtn, modesWrap, button("MENU", "btn-world-menu", () => this.actions.menu()));
     head.append(title, right);
     this.nextArea.dataset.testid = "btn-next-area";
-    this.nextArea.disabled = true;
-    this.root.append(this.trail(), this.nodes, head, this.card, this.nextArea);
+    this.nextArea.addEventListener("click", () => this.showChapter(this.chapter + 1));
+    this.prevArea.dataset.testid = "btn-prev-area";
+    this.prevArea.addEventListener("click", () => this.showChapter(this.chapter - 1));
+    this.prevArea.replaceChildren(el("span", "area-arrow-icon", "◀"), el("span", "area-arrow-label", "AREA 1"));
+    this.root.append(this.trailHost, this.nodes, head, this.card, this.nextArea, this.prevArea);
     stage.append(this.root);
   }
 
@@ -72,36 +90,60 @@ export class WorldMap {
   open(progress: Progress, focus?: LevelDef): void {
     this.progress = progress;
     this.selected = focus && isLevelOpen(progress, focus) ? focus : (LEVELS.find((l) => !isCleared(progress, l.id)) ?? LEVELS[LEVELS.length - 1]);
-    this.total.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${totalStars(progress)} / ${LEVELS.length * 3}`));
+    this.total.replaceChildren(el("span", "star on", "★"), document.createTextNode(` ${totalStars(progress)} / ${maxStars()}`));
     const spare = starsAvailable(progress);
     this.workshopBtn.textContent = spare > 0 ? `WORKSHOP · ★${spare}` : "WORKSHOP";
     this.workshopBtn.classList.toggle("has-stars", spare > 0);
     this.endlessBtn.disabled = !isEndlessOpen(progress);
+    const daily = dailyLevel();
+    const best = progress.stars[daily.id];
+    this.dailyBtn.disabled = this.endlessBtn.disabled;
+    this.dailyBtn.textContent = best ? `DAILY ${best.map((s) => (s ? "★" : "☆")).join("")}` : "DAILY";
+    this.dailyBtn.title = this.dailyBtn.disabled ? "Clear the first level to unlock" : `Today: ${daily.map?.name}, ${daily.waves.length} waves. A new map every day.`;
     this.endlessBtn.title = this.endlessBtn.disabled ? "Clear the first level to unlock" : "Endless waves on the Dust Road";
-    this.renderNodes();
-    this.renderCard();
-    this.renderNextArea(progress);
+    this.showChapter(this.selected.chapter);
     this.root.classList.remove("hidden");
   }
 
+  private showChapter(chapter: number): void {
+    this.chapter = chapter;
+    if (this.selected.chapter !== chapter) this.selected = this.levels().find((l) => this.progress && !isCleared(this.progress, l.id)) ?? this.levels()[0];
+    this.areaLabel.textContent = `AREA ${chapter}`;
+    this.areaName.textContent = AREAS[chapter - 1].toUpperCase();
+    this.trailHost.replaceChildren(this.trail());
+    this.renderNodes();
+    this.renderCard();
+    this.renderAreaArrows();
+  }
+
+  private levels(): LevelDef[] {
+    return LEVELS.filter((l) => l.chapter === this.chapter);
+  }
+
   close(): void {
+    this.modes.classList.add("hidden");
     this.root.classList.add("hidden");
   }
 
-  /** Chapter 2 arrow: locked until every level in this area is cleared. */
-  private renderNextArea(progress: Progress): void {
-    const done = LEVELS.every((l) => isCleared(progress, l.id));
+  /** Next area opens once every level of this one is cleared. */
+  private renderAreaArrows(): void {
+    const p = this.progress;
+    if (!p) return;
+    const next = this.chapter + 1;
+    const exists = next <= AREAS.length;
+    const done = this.levels().every((l) => isCleared(p, l.id));
+    this.nextArea.classList.toggle("hidden", !exists);
     this.nextArea.classList.toggle("locked", !done);
-    this.nextArea.title = done ? "Area 2 · coming soon" : "Clear every level to unlock area 2";
-    this.nextArea.replaceChildren(
-      done ? el("span", "area-arrow-icon", "▶") : padlockIcon(22),
-      el("span", "area-arrow-label", done ? "AREA 2 · SOON" : "AREA 2"),
-    );
+    this.nextArea.disabled = !done;
+    this.nextArea.title = done ? `Go to area ${next}` : `Clear every level to unlock area ${next}`;
+    this.nextArea.replaceChildren(done ? el("span", "area-arrow-icon", "▶") : padlockIcon(22), el("span", "area-arrow-label", `AREA ${next}`));
+    this.prevArea.classList.toggle("hidden", this.chapter === 1);
+    this.prevArea.replaceChildren(el("span", "area-arrow-icon", "◀"), el("span", "area-arrow-label", `AREA ${this.chapter - 1}`));
   }
 
   private trail(): SVGSVGElement {
     const root = svg("svg", { class: "world-trail", width: 1280, height: 720, viewBox: "0 0 1280 720" });
-    const pts = LEVELS.map((l) => l.node);
+    const pts = this.levels().map((l) => l.node);
     let d = `M${pts[0].x},${pts[0].y}`;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -117,7 +159,7 @@ export class WorldMap {
     const p = this.progress;
     if (!p) return;
     this.nodes.replaceChildren(
-      ...LEVELS.map((level, i) => {
+      ...this.levels().map((level, i) => {
         const open = isLevelOpen(p, level);
         const cleared = isCleared(p, level.id);
         const cls = ["world-node", open ? "open" : "locked", cleared ? "cleared" : "", level === this.selected ? "sel" : ""].join(" ");
@@ -142,11 +184,11 @@ export class WorldMap {
     const p = this.progress;
     if (!p) return;
     const level = this.selected;
-    const index = LEVELS.indexOf(level) + 1;
+    const index = this.levels().indexOf(level) + 1;
     const stars = p.stars[level.id] ?? [false, false, false];
     const preview = el("img", "level-preview");
-    preview.src = this.preview(level.mapIndex);
-    preview.alt = MAPS[level.mapIndex].name;
+    preview.src = this.preview(level);
+    preview.alt = levelMap(level).name;
 
     const facts = el("div", "level-facts");
     facts.append(el("span", undefined, `${level.waves.length} WAVES`), el("span", "water", `${level.startWater} WATER`));
@@ -176,11 +218,12 @@ export class WorldMap {
     this.card.replaceChildren(el("div", "level-num", `LEVEL ${index}`), el("div", "level-title", level.name.toUpperCase()), preview, facts, fresh, goals, play);
   }
 
-  private preview(mapIndex: number): string {
-    let url = this.previews.get(mapIndex);
+  private preview(level: LevelDef): string {
+    const map = levelMap(level);
+    let url = this.previews.get(map);
     if (!url) {
-      url = renderBackground(MAPS[mapIndex], PREVIEW_SCALE).toDataURL();
-      this.previews.set(mapIndex, url);
+      url = renderBackground(map, PREVIEW_SCALE).toDataURL();
+      this.previews.set(map, url);
     }
     return url;
   }

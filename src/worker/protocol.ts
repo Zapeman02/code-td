@@ -7,7 +7,7 @@ import type { EnemyType, TurretType, UnlockKey } from "../shared/codes";
 export type Speed = 1 | 2 | 3;
 
 export type ToWorker =
-  | { type: "init"; watchdog: SharedArrayBuffer | null }
+  | { type: "init"; watchdog: SharedArrayBuffer | null; pyodideUrl: string }
   | { type: "frame"; dt: number }
   | { type: "place"; turretType: TurretType; x: number; y: number }
   | { type: "upgrade"; id: number; path: 0 | 1 }
@@ -67,8 +67,8 @@ export interface Snapshot {
 export const ENEMY_STRIDE = 7;
 export const PROJECTILE_STRIDE = 4;
 export const EFFECT_STRIDE = 5;
-export const ENEMY_FLAG = { shield: 1, frozen: 2, slowed: 4, camo: 8 } as const;
-export const PROJECTILE_KINDS = ["bullet", "shell", "frost", "missile"] as const;
+export const ENEMY_FLAG = { shield: 1, frozen: 2, slowed: 4, camo: 8, marked: 16, pinged: 32, designated: 64 } as const;
+export const PROJECTILE_KINDS = ["bullet", "shell", "frost", "missile", "barricade"] as const;
 export const EFFECT_KINDS = ["tracer", "explosion", "impact", "muzzle", "damage", "reward"] as const;
 
 export type FromWorker =

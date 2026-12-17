@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FakeBrain } from "../../src/brain/fakeBrain";
 import { ENEMIES } from "../../src/data/enemies";
-import { LEVELS } from "../../src/data/levels";
+import { LEVELS, turretChapter } from "../../src/data/levels";
 import { TURRETS, tierBlock } from "../../src/data/towers";
 import { DEFAULT_CODE, TURRET_TYPES } from "../../src/shared/codes";
 import { emptyProgress, starsAvailable, tierLock, tierUnlocks, unlockTier, type Progress } from "../../src/save/progress";
@@ -137,9 +137,21 @@ describe("workshop", () => {
     return p;
   };
 
-  it("chapter 1 turrets cost exactly the stars the campaign gives", () => {
-    const all = TURRET_TYPES.filter((t) => !TURRETS[t].unlock).flatMap((t) => TURRETS[t].paths.flatMap((p) => p.tiers.map((x) => x.stars)));
-    expect(all.reduce((a, b) => a + b, 0)).toBe(LEVELS.length * 3);
+  const tierStars = (chapter: number) =>
+    TURRET_TYPES.filter((t) => turretChapter(t) === chapter)
+      .flatMap((t) => TURRETS[t].paths.flatMap((p) => p.tiers.map((x) => x.stars)))
+      .reduce((a, b) => a + b, 0);
+  const chapterStars = (chapter: number) => LEVELS.filter((l) => l.chapter === chapter).length * 3;
+
+  it("chapter 1 turrets cost exactly the stars chapter 1 gives", () => {
+    expect(tierStars(1)).toBe(chapterStars(1));
+  });
+
+  it("every later chapter hands out one turret and pays for it with stars to spare", () => {
+    for (let chapter = 2; chapter <= Math.max(...LEVELS.map((l) => l.chapter)); chapter++) {
+      expect(TURRET_TYPES.filter((t) => turretChapter(t) === chapter)).toHaveLength(1);
+      expect(chapterStars(chapter)).toBeGreaterThan(tierStars(chapter));
+    }
   });
 
   it("keeps chapter 2 turrets locked in the workshop", () => {

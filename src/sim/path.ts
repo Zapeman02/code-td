@@ -62,6 +62,24 @@ export class Path {
     };
   }
 
+  /** Distance along the road of the road point closest to (x, y). */
+  project(x: number, y: number): number {
+    let best = Infinity;
+    let along = 0;
+    for (let i = 0; i < this.points.length - 1; i++) {
+      const a = this.points[i];
+      const b = this.points[i + 1];
+      const len = this.cumulative[i + 1] - this.cumulative[i];
+      const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / (len * len)));
+      const d = (a.x + (b.x - a.x) * t - x) ** 2 + (a.y + (b.y - a.y) * t - y) ** 2;
+      if (d < best) {
+        best = d;
+        along = this.cumulative[i] + len * t;
+      }
+    }
+    return along;
+  }
+
   distanceTo(x: number, y: number): number {
     let best = Infinity;
     for (let i = 0; i < this.points.length - 1; i++) {

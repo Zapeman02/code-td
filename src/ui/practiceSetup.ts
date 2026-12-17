@@ -1,6 +1,7 @@
 import { ENEMIES } from "../data/enemies";
 import { CROSSPATH_CAP, MAX_TIER, TURRETS } from "../data/towers";
-import { ENEMY_TYPES, TURRET_TYPES, type EnemyType, type TurretType } from "../shared/codes";
+import { ENEMY_TYPES, type EnemyType, type TurretType } from "../shared/codes";
+import { RELEASED_TURRETS } from "../data/levels";
 import type { PracticeConfig } from "../worker/protocol";
 import { button, el, setDisabled, setText, toggleClass } from "./dom";
 
@@ -76,7 +77,7 @@ export class PracticeSetup {
 
   private render(): void {
     this.turretRow.replaceChildren(
-      ...TURRET_TYPES.map((type) => {
+      ...RELEASED_TURRETS.map((type) => {
         const b = button(TURRETS[type].name.toUpperCase(), `practice-turret-${type}`, () => {
           this.type = type;
           this.render();

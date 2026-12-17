@@ -2,8 +2,8 @@ import type { Action, Brain, DecisionEnemy, DecisionRequest, LogLine, Validation
 import { AMMO } from "../data/ammo";
 import { AUTO_START_DELAY, DEPLOY_COST_PER_TOKEN, MOVE_COST_RATIO, SELL_RATIO, WAVE_BONUS_BASE } from "../data/economy";
 import { ENEMIES, MAX_LEAK_DAMAGE, SPLIT_CHILD, SPLIT_OFFSETS } from "../data/enemies";
-import { ENDLESS, type LevelDef } from "../data/levels";
-import { MAPS, type MapDef } from "../data/maps";
+import { ENDLESS, levelMap, type LevelDef } from "../data/levels";
+import { inPool, type MapDef } from "../data/maps";
 import {
   AIM_TOLERANCE_DEG,
   COOLING_LEVELS,
@@ -35,7 +35,7 @@ import { angleDiff, angleTo, clamp, distSq, normAngle, rotateToward } from "./ge
 import { Path } from "./path";
 import type { Projectile } from "./projectile";
 import { StressSpawner, WaveSpawner, type Spawner } from "./spawner";
-import { Turret } from "./turret";
+import { MARK_TIME, PING_AMP, Turret, VENT_INTERVAL } from "./turret";
 
 export type Phase = "build" | "wave" | "gameover";
 export interface LevelResult {
@@ -89,6 +89,17 @@ const BOMBLET_DISTANCE = 35;
 const BOMBLET_SPLASH = 22;
 const BOMBLET_DAMAGE_MUL = 0.5;
 const BOMBLET_SPEED = 200;
+/** px between a targeted enemy's front and the barricade put down for it. */
+const BARRICADE_AHEAD = 40;
+/** An enemy whose front is this close behind a barricade is pressed against it. */
+const BARRICADE_DEPTH = 6;
+/** Barricade hit points an enemy chews per second: a base plus a share of its max HP. */
+const CHEW_BASE = 2;
+const CHEW_PER_HP = 0.25;
+/** Spike damage is dealt in ticks, not every step. */
+const SPIKE_TICK = 0.5;
+/** Kill zone: blocked enemies take this much extra damage. */
+const KILL_ZONE_AMP = 0.25;
 /** Missiles turn this many degrees per second (before Agile fins). */
 const MISSILE_TURN = 220;
 /** Seconds between guide() calls for one missile. */
@@ -167,7 +178,7 @@ export class World {
     unlocks: Iterable<UnlockKey> = [],
   ) {
     this.level = level;
-    this.map = MAPS[level.mapIndex];
+    this.map = levelMap(level);
     this.path = new Path(this.map.path);
     this.water = level.startWater;
     this.hull = level.startHull;
@@ -185,6 +196,7 @@ export class World {
     const r = TURRET_RADIUS;
     if (x < r || x > this.map.width - r || y < r || y > this.map.height - r) return false;
     if (this.path.distanceTo(x, y) < this.map.pathWidth / 2 + r) return false;
+    if (inPool(this.map, x, y, r)) return false;
     return this.turrets.every((t) => t.id === ignoreId || distSq(t.x, t.y, x, y) >= 4 * r * r);
   }
 
@@ -354,7 +366,7 @@ export class World {
     const waves = this.level.waves;
     const index = this.practice ? 0 : this.wave - 1;
     if (index < waves.length) {
-      this.spawner = new WaveSpawner(waves[index], 1);
+      this.spawner = new WaveSpawner(waves[index], this.level.hpMul);
     } else {
       const fp = freeplayWave(this.wave, waves.length);
       this.spawner = new WaveSpawner(fp.groups, fp.hpMul);
@@ -399,6 +411,8 @@ export class World {
       this.spawnEnemy(type, 0, spawner.hpMul);
     }
 
+    this.updateSupport();
+
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (updateEnemy(e, this.path, this.time, DT) === "leaked") {
@@ -439,8 +453,73 @@ export class World {
     if (spawner.done && this.enemies.length === 0) this.endWave();
   }
 
+  /** Auras of purifiers, radars and spotters; buffs are rebuilt from scratch every step. */
+  private updateSupport(): void {
+    for (const e of this.enemies) {
+      e.auraSlow = e.pingLeft > 0 ? e.pingSlow : 1;
+      e.revealed = false;
+      e.trapped = false;
+    }
+    for (const t of this.turrets) {
+      t.coolBoost = 1;
+      t.rangeBoost = 1;
+      t.fireBoost = 1;
+      t.fullVision = false;
+      t.designateBoost = 0;
+    }
+    for (const t of this.turrets) {
+      if (t.def.type === "purifier") this.updatePurifier(t);
+      else if (t.def.type === "radar") this.updateRadar(t);
+      else if (t.def.type === "spotter") this.updateSpotter(t);
+    }
+    this.updateBarricades();
+  }
+
+  private updateRadar(t: Turret): void {
+    for (const e of this.enemies) if (t.stats.revealAll || this.inAura(t, e.x, e.y, e.def.radius)) e.revealed = true;
+  }
+
+  private updateSpotter(t: Turret): void {
+    const s = t.stats;
+    for (const o of this.turrets) {
+      if (o === t || o.def.type === "spotter" || !this.inAura(t, o.x, o.y, 0)) continue;
+      o.rangeBoost = Math.max(o.rangeBoost, 1 + s.allyRange);
+      o.fireBoost = Math.max(o.fireBoost, s.allyFire);
+      o.designateBoost = Math.max(o.designateBoost, s.designateAmp);
+      if (s.overwatch) o.fullVision = true;
+    }
+  }
+
+  /** Income ticks, wet-ground slow, coolant line and steam pulses. */
+  private updatePurifier(t: Turret): void {
+    const s = t.stats;
+    t.incomeLeft -= DT;
+    if (t.incomeLeft <= 0) {
+      t.incomeLeft += s.incomeInterval;
+      this.water += s.income;
+      // y2 = 1 tells the client this is income, not a kill.
+      if (!this.stress) this.effects.push({ kind: "reward", x1: t.x, y1: t.y - TURRET_RADIUS, x2: s.income, y2: 1 });
+    }
+    if (s.coolAura > 1) for (const o of this.turrets) if (this.inAura(t, o.x, o.y, 0)) o.coolBoost = Math.max(o.coolBoost, s.coolAura);
+    const inRange = this.enemies.filter((e) => e.alive && this.inAura(t, e.x, e.y, e.def.radius));
+    if (s.auraSlow < 1) for (const e of inRange) e.auraSlow = Math.min(e.auraSlow, s.auraSlow);
+    if (s.ventDamage > 0) {
+      t.ventLeft = Math.max(0, t.ventLeft - DT);
+      if (t.ventLeft === 0 && inRange.length > 0) {
+        t.ventLeft = VENT_INTERVAL;
+        this.effects.push({ kind: "explosion", x1: t.x, y1: t.y, x2: t.auraRange, y2: 0 });
+        for (const e of inRange) if (e.alive) this.hitEnemy(e, s.ventDamage, "normal", 1, 0, t);
+      }
+    }
+  }
+
+  private inAura(t: Turret, x: number, y: number, radius: number): boolean {
+    const reach = t.auraRange + radius;
+    return distSq(x, y, t.x, t.y) <= reach * reach;
+  }
+
   private leakReason(e: Enemy): string {
-    const seesCamo = this.unlocks.has("radar") || this.turrets.some((t) => t.stats.seesCamo);
+    const seesCamo = this.unlocks.has("radar") || this.turrets.some((t) => t.stats.seesCamo || t.def.type === "radar");
     if (e.has("camo") && !seesCamo) return "Camo: no turret could see it";
     if (e.hits === 0) return "Never hit";
     if (e.has("armored")) return "Armored: normal ammo does a quarter damage";
@@ -497,7 +576,7 @@ export class World {
 
   private updateTurret(t: Turret): void {
     const waiting = t.action.kind === "wait" && t.overheatLeft <= 0;
-    t.heat = Math.max(0, t.heat - COOLING_LEVELS[t.coolLevel].rate * (waiting ? WAIT_COOL_MUL : 1) * DT);
+    t.heat = Math.max(0, t.heat - COOLING_LEVELS[t.coolLevel].rate * (waiting ? WAIT_COOL_MUL : 1) * t.coolBoost * DT);
     t.cooldownLeft = Math.max(0, t.cooldownLeft - DT);
     t.abilityLeft = Math.max(0, t.abilityLeft - DT);
     if (t.action.kind === "scan") this.stats.scanSeconds += DT;
@@ -603,7 +682,7 @@ export class World {
     }
     const rate = action.rate;
     t.heat += def.heatPerShot * rate * rate;
-    t.cooldownLeft = t.stats.cooldown / rate;
+    t.cooldownLeft = t.stats.cooldown / rate / t.fireBoost;
     if (t.heat >= MAX_HEAT) {
       t.overheatLeft = OVERHEAT_TIME;
       t.heat = MAX_HEAT;
@@ -657,6 +736,122 @@ export class World {
       case "missile":
         this.launchMissiles(t, target, ax, ay, ammo);
         break;
+      case "barricade":
+        this.dropBarricade(t, target, ax, ay, ammo);
+        break;
+      case "ping":
+        if (target) this.ping(t, target);
+        break;
+      case "designate":
+        if (target) {
+          target.designateLeft = Math.max(target.designateLeft, s.designateTime);
+          this.effects.push({ kind: "tracer", x1: t.x, y1: t.y, x2: ax, y2: ay });
+        }
+        break;
+      case "mark":
+        if (target) {
+          target.markLeft = MARK_TIME;
+          target.markBonus = Math.max(target.markBonus, s.markBonus);
+          this.effects.push({ kind: "tracer", x1: t.x, y1: t.y, x2: ax, y2: ay });
+        }
+        break;
+    }
+  }
+
+  /** Radar ping on target and, with Wide ping, the enemies around it. */
+  private ping(t: Turret, target: Enemy): void {
+    const s = t.stats;
+    for (const e of this.enemies) {
+      if (!e.alive || (e !== target && distSq(e.x, e.y, target.x, target.y) > s.pingRadius * s.pingRadius)) continue;
+      e.pingSlow = e.pingLeft > 0 ? Math.min(e.pingSlow, s.pingSlow) : s.pingSlow;
+      e.pingLeft = Math.max(e.pingLeft, s.pingTime);
+    }
+    this.effects.push({ kind: "tracer", x1: t.x, y1: t.y, x2: target.x, y2: target.y });
+  }
+
+  /**
+   * Barricade across the road: ahead of the target enemy, or at the road point nearest (x, y).
+   * A turret's oldest barricade goes when it has too many.
+   */
+  private dropBarricade(t: Turret, target: Enemy | null, x: number, y: number, ammo: Ammo): void {
+    let dist: number;
+    if (target) {
+      dist = target.dist + target.def.radius + BARRICADE_AHEAD;
+    } else if (this.path.distanceTo(x, y) <= this.map.pathWidth / 2) {
+      dist = this.path.project(x, y);
+    } else {
+      this.logs.push({ turretId: t.id, level: "warn", text: "A barricade must stand on the road" });
+      return;
+    }
+    if (dist >= this.path.length) return;
+    const s = t.stats;
+    const own = this.projectiles.filter((p) => p.alive && p.barricade && p.owner === t);
+    if (own.length >= s.barricades) {
+      own[0].alive = false;
+      this.projectilesDirty = true;
+    }
+    const at = this.path.pointAt(dist);
+    const ahead = this.path.pointAt(dist + 1);
+    this.projectiles.push({
+      kind: "barricade",
+      x: at.x,
+      y: at.y,
+      tx: ahead.x,
+      ty: ahead.y,
+      targetId: -1,
+      speed: 0,
+      damage: 0,
+      ammo,
+      splashRadius: 0,
+      slowFactor: 1,
+      slowDuration: 0,
+      alive: true,
+      cluster: 0,
+      owner: t,
+      barricade: {
+        hp: s.barricadeHp,
+        maxHp: s.barricadeHp,
+        dist,
+        spikeDps: s.spikeDps,
+        spikeLeft: SPIKE_TICK,
+        killZone: s.killZone,
+        mineDamage: s.mineDamage,
+        mineRadius: s.mineRadius,
+      },
+    });
+  }
+
+  /** Enemies pressed against a barricade stop, chew on it and take spike damage. */
+  private updateBarricades(): void {
+    for (const p of this.projectiles) {
+      const b = p.barricade;
+      if (!b || !p.alive) continue;
+      b.spikeLeft -= DT;
+      const spikeTick = b.spikeLeft <= 0;
+      if (spikeTick) b.spikeLeft += SPIKE_TICK;
+      // Only the toughest enemy at the barricade chews on it; the rest queue behind.
+      let chewer: Enemy | null = null;
+      for (const e of this.enemies) {
+        if (!e.alive || e.dist >= b.dist || e.dist + e.def.radius < b.dist - BARRICADE_DEPTH) continue;
+        e.auraSlow = 0;
+        if (b.killZone) e.trapped = true;
+        if (!chewer || e.maxHp > chewer.maxHp) chewer = e;
+        if (spikeTick && b.spikeDps > 0) this.hitEnemy(e, b.spikeDps * SPIKE_TICK, p.ammo, 1, 0, p.owner);
+      }
+      if (chewer) b.hp -= (CHEW_BASE + chewer.maxHp * CHEW_PER_HP) * DT;
+      if (b.hp <= 0) this.breakBarricade(p);
+    }
+  }
+
+  private breakBarricade(p: Projectile): void {
+    const b = p.barricade!;
+    p.alive = false;
+    this.projectilesDirty = true;
+    if (b.mineDamage <= 0) return;
+    this.effects.push({ kind: "explosion", x1: p.x, y1: p.y, x2: b.mineRadius, y2: 0 });
+    const r = b.mineRadius;
+    for (const e of [...this.enemies]) {
+      if (e.alive && distSq(e.x, e.y, p.x, p.y) <= (r + e.def.radius) ** 2) this.hitEnemy(e, b.mineDamage, p.ammo, 1, 0, p.owner);
     }
   }
 
@@ -833,6 +1028,7 @@ export class World {
       this.updateMissile(p);
       return;
     }
+    if (p.barricade) return;
     const target = p.targetId >= 0 ? this.enemyById.get(p.targetId) : undefined;
     if (target?.alive) {
       p.tx = target.x;
@@ -877,7 +1073,8 @@ export class World {
       e.lastDamageTime = this.time;
       return;
     }
-    const dealt = damage * damageMultiplier(e, ammo);
+    const boost = 1 + (owner && e.designateLeft > 0 ? owner.designateBoost : 0) + (e.pingLeft > 0 ? PING_AMP : 0) + (e.trapped ? KILL_ZONE_AMP : 0);
+    const dealt = damage * damageMultiplier(e, ammo) * boost;
     if (owner) owner.damageDealt += Math.min(Math.max(e.hp, 0), dealt);
     if (dealt > e.hp && e.alive) this.stats.overkill += dealt - Math.max(e.hp, 0);
     e.hp -= dealt;
@@ -889,11 +1086,19 @@ export class World {
   private kill(e: Enemy): void {
     e.alive = false;
     this.enemiesDirty = true;
-    this.water += e.def.reward;
-    if (!this.stress) this.effects.push({ kind: "reward", x1: e.x, y1: e.y, x2: e.def.reward, y2: 0 });
+    const reward = Math.round(e.def.reward * (1 + this.killBonus(e)));
+    this.water += reward;
+    if (!this.stress) this.effects.push({ kind: "reward", x1: e.x, y1: e.y, x2: reward, y2: 0 });
     if (e.has("splitter")) {
       for (const offset of SPLIT_OFFSETS) this.spawnEnemy(SPLIT_CHILD, Math.max(0, e.dist + offset), e.hpMul);
     }
+  }
+
+  /** Best purifier bonus for this kill: its mark, or a purifier it died next to. Bonuses don't stack. */
+  private killBonus(e: Enemy): number {
+    let bonus = e.markLeft > 0 ? e.markBonus : 0;
+    for (const t of this.turrets) if (t.stats.killBonus > bonus && this.inAura(t, e.x, e.y, e.def.radius)) bonus = t.stats.killBonus;
+    return bonus;
   }
 
   /** `from` is the turret, or the missile for guide(). */

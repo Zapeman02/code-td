@@ -5,6 +5,7 @@ test("tutorial walks through building, coding and starting a wave", async ({ pag
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-world-tutorial").click();
   await dismissIntros(page);
 
@@ -49,6 +50,7 @@ test("tutorial can be skipped", async ({ page }) => {
   test.setTimeout(120000);
   await page.goto("/");
   await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await page.getByTestId("btn-modes").click();
   await page.getByTestId("btn-world-tutorial").click();
   await dismissIntros(page);
   await page.getByTestId("tut-skip").click();

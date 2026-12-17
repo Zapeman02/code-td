@@ -1,6 +1,6 @@
 import type { AbilityId, Ammo, TurretType, UnlockKey } from "../shared/codes";
 
-export type ProjectileKind = "bullet" | "shell" | "hitscan" | "frost" | "missile";
+export type ProjectileKind = "bullet" | "shell" | "hitscan" | "frost" | "missile" | "mark" | "barricade" | "ping" | "designate";
 
 export interface UpgradeMods {
   damageAdd?: number;
@@ -23,6 +23,38 @@ export interface UpgradeMods {
   fuelMul?: number;
   /** Missile turn rate and speed. */
   agilityMul?: number;
+  /** Purifier: water added per income tick. */
+  incomeAdd?: number;
+  /** Purifier: seconds between income ticks. */
+  incomeIntervalMul?: number;
+  /** Purifier: added to the kill bonus and the marked-kill bonus (0.25 = +25% water). */
+  bonusAdd?: number;
+  /** Purifier: speed multiplier on enemies in range. */
+  auraSlow?: number;
+  /** Purifier: cooling multiplier for turrets in range. */
+  coolAura?: number;
+  /** Purifier: damage of a steam pulse on every enemy in range. */
+  ventDamage?: number;
+  /** Barricade: hit points, barricades on the road at once, spike damage per second on blocked enemies. */
+  barricadeHpMul?: number;
+  barricadesAdd?: number;
+  spikeDpsAdd?: number;
+  /** Barricade: blocked enemies take extra damage from every turret. */
+  killZone?: boolean;
+  /** Barricade: blast when it breaks. */
+  mineDamageAdd?: number;
+  mineRadiusAdd?: number;
+  /** Radar: ping duration, ping area around the target, slow on pinged enemies, camo reveal on the whole map. */
+  pingTimeMul?: number;
+  pingRadiusAdd?: number;
+  pingSlow?: number;
+  revealAll?: boolean;
+  /** Spotter: range share added to linked turrets, damage share added against its target, designation time, cone ignored, fire rate of linked turrets. */
+  allyRangeAdd?: number;
+  designateAmpAdd?: number;
+  designateTimeMul?: number;
+  overwatch?: boolean;
+  allyFireMul?: number;
 }
 
 export interface AbilityDef {
@@ -329,6 +361,150 @@ export const TURRETS: Record<TurretType, TurretDef> = {
           tier("long_burn", "Long burn", 250, 1, "Missiles fly 60% longer, +20% launch range.", { fuelMul: 1.6, rangeMul: 1.2 }),
           tier("agile_fins", "Agile fins", 500, 1, "Missiles turn and fly 40% faster, pod reloads 25% faster.", { agilityMul: 1.4, cooldownMul: 0.75 }),
           tier("shaped_charge", "Shaped charge", 1000, 1, "+50% blast radius, +3 damage.", { splashMul: 1.5, damageAdd: 3 }),
+        ],
+      },
+    ],
+  },
+  purifier: {
+    type: "purifier",
+    name: "Purifier",
+    description: "Makes water during waves. Kills in range give +25% water; fire(e) marks an enemy for +50%.",
+    cost: 300,
+    damage: 0,
+    cooldown: 1.5,
+    baseRange: 110,
+    turnSpeed: 240,
+    heatPerShot: 8,
+    projectile: "mark",
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    ammo: ["normal"],
+    unlock: "purifier",
+    paths: [
+      {
+        name: "Filters",
+        tiers: [
+          tier("fine_mesh", "Fine mesh", 200, 1, "+8 water per tick.", { incomeAdd: 8 }),
+          tier("reverse_osmosis", "Reverse osmosis", 400, 1, "Ticks every 3.5 s instead of 5 s.", { incomeIntervalMul: 0.7 }),
+          tier("distillery", "Distillery", 800, 1, "Kill bonuses +25% more.", { bonusAdd: 0.25 }),
+        ],
+      },
+      {
+        name: "Pressure",
+        tiers: [
+          tier("wet_ground", "Wet ground", 250, 1, "Enemies in range move 15% slower.", { auraSlow: 0.85 }),
+          tier("coolant_line", "Coolant line", 450, 1, "Turrets in range cool 40% faster.", { coolAura: 1.4 }),
+          tier("steam_vent", "Steam vent", 900, 1, "Every 3 s: 3 damage to every enemy in range.", { ventDamage: 3 }),
+        ],
+      },
+    ],
+  },
+  barricade: {
+    type: "barricade",
+    name: "Barricade layer",
+    description: "Blocks the road. fire(e) puts a barricade just ahead of e, fire_at(x, y) on the road there. Enemies stop until they chew through it.",
+    cost: 250,
+    damage: 0,
+    cooldown: 3.5,
+    baseRange: 110,
+    turnSpeed: 180,
+    heatPerShot: 14,
+    projectile: "barricade",
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    ammo: ["normal", "pierce"],
+    unlock: "barricade",
+    paths: [
+      {
+        name: "Spikes",
+        tiers: [
+          tier("spike_mat", "Spike mat", 200, 1, "Blocked enemies take 2 damage a second.", { spikeDpsAdd: 2 }),
+          tier("razor_wire", "Razor wire", 450, 1, "+3 spike damage a second, barricades 50% tougher.", { spikeDpsAdd: 3, barricadeHpMul: 1.5 }),
+          tier("kill_zone", "Kill zone", 900, 1, "Blocked enemies take +25% damage from every turret.", { killZone: true }),
+        ],
+      },
+      {
+        name: "Mines",
+        tiers: [
+          tier("booby_trap", "Booby trap", 220, 1, "A barricade blows up when it breaks: 6 damage around it.", { mineDamageAdd: 6, mineRadiusAdd: 50 }),
+          tier("reinforced", "Reinforced", 450, 1, "Barricades twice as tough, one more on the road.", { barricadeHpMul: 2, barricadesAdd: 1 }),
+          tier("claymore", "Claymore", 950, 1, "+12 blast damage, +30 px blast radius.", { mineDamageAdd: 12, mineRadiusAdd: 30 }),
+        ],
+      },
+    ],
+  },
+  radar: {
+    type: "radar",
+    name: "Radar",
+    description: "Reveals camo enemies in range to every turret. fire(e) pings e: for 3 s every turret in range sees it, whatever its cone, and it takes +25% damage.",
+    cost: 250,
+    damage: 0,
+    cooldown: 1,
+    baseRange: 150,
+    turnSpeed: 240,
+    heatPerShot: 8,
+    projectile: "ping",
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    ammo: ["normal"],
+    unlock: "radar_dish",
+    paths: [
+      {
+        name: "Array",
+        tiers: [
+          tier("big_dish", "Big dish", 200, 1, "+25% range.", { rangeMul: 1.25 }),
+          tier("long_echo", "Long echo", 400, 1, "Pings last twice as long.", { pingTimeMul: 2 }),
+          tier("sky_sweep", "Sky sweep", 850, 1, "Reveals camo enemies on the whole map.", { revealAll: true }),
+        ],
+      },
+      {
+        name: "Signal",
+        tiers: [
+          tier("fast_cycle", "Fast cycle", 220, 1, "Pings 40% faster.", { cooldownMul: 0.6 }),
+          tier("wide_ping", "Wide ping", 450, 1, "A ping also hits enemies within 50 px of the target.", { pingRadiusAdd: 50 }),
+          tier("jammer", "Jammer", 900, 1, "Pinged enemies move 25% slower.", { pingSlow: 0.75 }),
+        ],
+      },
+    ],
+  },
+  spotter: {
+    type: "spotter",
+    name: "Spotter",
+    description: "Linked turrets in range get +20% range and fire 15% faster. fire(e) designates e: linked turrets deal +35% damage to it for 3 s.",
+    cost: 200,
+    damage: 0,
+    cooldown: 2,
+    baseRange: 170,
+    turnSpeed: 240,
+    heatPerShot: 8,
+    projectile: "designate",
+    projectileSpeed: 0,
+    splashRadius: 0,
+    slowFactor: 1,
+    slowDuration: 0,
+    ammo: ["normal"],
+    unlock: "spotter",
+    paths: [
+      {
+        name: "Optics",
+        tiers: [
+          tier("rangefinder", "Rangefinder", 200, 1, "Linked turrets get +35% range instead of +20%.", { allyRangeAdd: 0.15 }),
+          tier("relay", "Relay", 400, 1, "+30% link range.", { rangeMul: 1.3 }),
+          tier("overwatch", "Overwatch", 900, 1, "Linked turrets see all around, their cone no longer limits them.", { overwatch: true }),
+        ],
+      },
+      {
+        name: "Fire control",
+        tiers: [
+          tier("laser_mark", "Laser mark", 250, 1, "Designated enemies take +60% instead of +35%.", { designateAmpAdd: 0.25 }),
+          tier("steady_hands", "Steady hands", 450, 1, "Designates last twice as long, designates 30% faster.", { designateTimeMul: 2, cooldownMul: 0.7 }),
+          tier("fire_plan", "Fire plan", 850, 1, "Linked turrets fire 30% faster instead of 15%.", { allyFireMul: 1.3 / 1.15 }),
         ],
       },
     ],

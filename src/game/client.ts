@@ -48,7 +48,9 @@ export class GameClient {
     } else {
       console.warn("Watchdog disabled: not cross-origin isolated");
     }
-    worker.postMessage({ type: "init", watchdog: shared } satisfies ToWorker);
+    // Resolved against the page, so the game also runs from a sub-folder (itch.io).
+    const pyodideUrl = new URL("pyodide/", document.baseURI).href;
+    worker.postMessage({ type: "init", watchdog: shared, pyodideUrl } satisfies ToWorker);
     this.rafId = requestAnimationFrame(this.tick);
   }
 

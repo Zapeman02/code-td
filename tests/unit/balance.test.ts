@@ -6,11 +6,17 @@ import { emptyProgress, tierUnlocks, unlockTier, unlocksFor, type Progress } fro
 import { TRAIT_BIT, TURRET_TYPES, type TurretType } from "../../src/shared/codes";
 import { DT } from "../../src/sim/constants";
 import { angleTo } from "../../src/sim/geometry";
-import { tierBlock } from "../../src/data/towers";
+import { TURRETS, tierBlock } from "../../src/data/towers";
 import { World } from "../../src/sim/world";
 
 const MAX_WAVE_SECONDS = 600;
-const BUILD_ORDER: readonly TurretType[] = ["gunner", "gunner", "cannon", "sniper", "cryo"];
+const BASE_ORDER: readonly TurretType[] = ["gunner", "gunner", "cannon", "sniper", "cryo"];
+
+/** Chapter 1 turrets, then one of every later turret the level has unlocked. */
+function buildOrder(unlocks: readonly string[]): TurretType[] {
+  const extra = TURRET_TYPES.filter((t) => TURRETS[t].unlock && unlocks.includes(TURRETS[t].unlock!));
+  return [...BASE_ORDER, ...extra];
+}
 
 interface Strategy {
   readonly decide: (req: DecisionRequest) => Action;
@@ -59,7 +65,9 @@ function smartStrategy(world: World, brain: FakeBrain): Strategy {
         }
         return { kind: "scan", mode: "hold", width: 90, angle, left: 0, right: 0 };
       }
-      const e = req.enemies[0];
+      // Support turrets pick the toughest enemy to mark, ping or designate.
+      const support = req.type === "purifier" || req.type === "spotter";
+      const e = support ? req.enemies.reduce((a, b) => (b.maxHp > a.maxHp ? b : a)) : req.enemies[0];
       const seesTraits = brain.unlocks.has("traits");
       let ammo: "normal" | "pierce" | "explosive" | "cryo" = "normal";
       if (seesTraits) {
@@ -89,10 +97,10 @@ function spotsFor(world: World): { x: number; y: number }[] {
   return spots.sort((a, b) => a.d - b.d);
 }
 
-function buildPhase(world: World, spots: readonly { x: number; y: number }[], placed: { n: number }): void {
+function buildPhase(world: World, spots: readonly { x: number; y: number }[], placed: { n: number }, order: readonly TurretType[]): void {
   for (;;) {
     if (placed.n < spots.length) {
-      const type = BUILD_ORDER[placed.n % BUILD_ORDER.length];
+      const type = order[placed.n % order.length];
       const spot = spots[placed.n];
       if (world.placeTurret(type, spot.x, spot.y).ok) {
         placed.n++;
@@ -135,7 +143,9 @@ function workshopFor(level: LevelDef): Progress {
 
 function playLevel(level: LevelDef, smart: boolean): GameResult {
   const brain = new FakeBrain();
-  const world = new World(brain, level, unlocksFor(emptyProgress(), level));
+  const unlocks = unlocksFor(emptyProgress(), level);
+  const order = buildOrder(unlocks);
+  const world = new World(brain, level, unlocks);
   world.tierUnlocks = tierUnlocks(workshopFor(level));
   const strategy = smart ? smartStrategy(world, brain) : lazyStrategy(brain);
   brain.decideFn = strategy.decide;
@@ -145,7 +155,7 @@ function playLevel(level: LevelDef, smart: boolean): GameResult {
   let gameOverWave: number | null = null;
 
   for (let wave = 1; wave <= level.waves.length; wave++) {
-    buildPhase(world, spots, placed);
+    buildPhase(world, spots, placed, order);
     world.startWave();
     for (let i = 0; i < MAX_WAVE_SECONDS / DT && world.phase === "wave"; i++) world.step();
     rows.push({ wave, hull: world.hull, water: Math.floor(world.water), turrets: world.turrets.length });

@@ -21,6 +21,21 @@ export interface Projectile {
   owner: Turret | null;
   /** Missiles only. */
   missile?: MissileState;
+  /** Barricades only. */
+  barricade?: BarricadeState;
+}
+
+export interface BarricadeState {
+  hp: number;
+  maxHp: number;
+  /** Position along the road; enemies behind it stop here. */
+  dist: number;
+  spikeDps: number;
+  /** Seconds until blocked enemies take their next spike damage. */
+  spikeLeft: number;
+  killZone: boolean;
+  mineDamage: number;
+  mineRadius: number;
 }
 
 export interface MissileState {

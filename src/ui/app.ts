@@ -2,7 +2,7 @@ import { Music } from "../audio/music";
 import { Sfx, type SoundName } from "../audio/sfx";
 import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
-import { ENDLESS, LEVELS, levelById, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
+import { ENDLESS, LEVELS, dailyLevel, turretChapter, levelById, levelMap, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
 import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
@@ -44,7 +44,7 @@ const BOSS = ENEMY_TYPES.indexOf("boss");
 const FX_MUZZLE = EFFECT_KINDS.indexOf("muzzle");
 const FX_EXPLOSION = EFFECT_KINDS.indexOf("explosion");
 const FX_REWARD = EFFECT_KINDS.indexOf("reward");
-const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo", KeyT: "missile" };
+const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo", KeyT: "missile", KeyY: "purifier", KeyU: "barricade", KeyI: "radar", KeyO: "spotter" };
 
 export class App {
   private level: LevelDef = LEVELS[0];
@@ -157,6 +157,7 @@ export class App {
     this.worldMap = new WorldMap(stage, {
       play: (level) => this.startLevel(level),
       endless: () => this.startLevel(ENDLESS),
+      daily: () => this.startLevel(dailyLevel()),
       tutorial: () => this.startTutorial(),
       workshop: () => {
         this.worldMap.close();
@@ -349,7 +350,7 @@ export class App {
 
   private enterLevel(level: LevelDef): void {
     this.level = level;
-    this.map = MAPS[level.mapIndex];
+    this.map = levelMap(level);
     this.path = new Path(this.map.path);
     this.renderer.setMap(this.map);
     this.resultShown = false;
@@ -472,6 +473,7 @@ export class App {
         const t = turrets.find((v) => Math.fround(v.x) === x && Math.fround(v.y) === y);
         if (t) this.sfx.play(t.type satisfies SoundName, 0.7);
       } else if (kind === FX_EXPLOSION) this.sfx.play("explosion", 0.3);
+      else if (kind === FX_REWARD && effects[i + 4] === 1) this.sfx.play("water", 0.4);
       else if (kind === FX_REWARD) {
         this.sfx.play("kill");
         this.sfx.play("water", 0.7);
@@ -592,8 +594,10 @@ export class App {
       return;
     }
     const water = this.client.snapshot?.water ?? 0;
+    const chapter = turretChapter(type);
+    if (chapter === null) return;
     if (this.shop.isLocked(type) && !this.client.snapshot?.practice) {
-      this.overlays.toast("UNLOCKS IN CHAPTER 2");
+      this.overlays.toast(`UNLOCKS IN CHAPTER ${chapter}`);
       return;
     }
     if (water < TURRETS[type].cost) {

@@ -8,7 +8,7 @@ import tokenize
 TRAIT_BITS = [(1, "armored"), (2, "shielded"), (4, "fast"), (8, "splitter"), (16, "camo"), (32, "regen"), (64, "boss")]
 AMMO_CODES = {"normal": 0, "pierce": 1, "explosive": 2, "cryo": 3}
 SCAN_CODES = {"spin": 0, "sweep": 1, "hold": 2}
-TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo", "missile"]
+TURRET_TYPES = ["gunner", "cannon", "sniper", "cryo", "missile", "purifier", "barricade", "radar", "spotter"]
 HOOKS = ["shotgun", "mortar", "guide"]
 HOOK_NAMES = {h: "guide" if h == "guide" else f"on_{h}" for h in HOOKS}
 HOOK_FUNCS = set(HOOK_NAMES.values())

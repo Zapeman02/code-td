@@ -1,4 +1,4 @@
-import type { MapDef } from "../data/maps";
+import { inPool, type MapDef, type MapTheme } from "../data/maps";
 import { Path } from "../sim/path";
 
 function mulberry32(seed: number): () => number {
@@ -229,6 +229,76 @@ function drawGrain(ctx: CanvasRenderingContext2D, pw: number, ph: number, rnd: (
   ctx.drawImage(tmp, 0, 0);
 }
 
+/** Liquid in the pools, by theme; sand maps have water. */
+const POOL_COLOR: Record<MapTheme | "sand", { fill: string; rim: string; shine: string }> = {
+  sand: { fill: "#3f7f95", rim: "#a98a5a", shine: "rgba(210,240,250,0.35)" },
+  marsh: { fill: "#4f8a86", rim: "#d8dccb", shine: "rgba(230,250,245,0.35)" },
+  ash: { fill: "#c8461c", rim: "#2a2522", shine: "rgba(255,200,90,0.5)" },
+  rust: { fill: "#2a1d18", rim: "#6e2c16", shine: "rgba(160,120,90,0.3)" },
+  glass: { fill: "#8fd4f0", rim: "#f2f8ff", shine: "rgba(255,255,255,0.6)" },
+  toxic: { fill: "#7cc22a", rim: "#3f4a18", shine: "rgba(220,255,140,0.45)" },
+};
+
+function drawPools(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  const c = POOL_COLOR[map.theme ?? "sand"];
+  for (const p of map.pools ?? []) {
+    ctx.fillStyle = c.rim;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.rx + 6, p.ry + 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = c.fill;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = c.shine;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(p.x - p.rx * 0.2, p.y - p.ry * 0.25, p.rx * 0.5, p.ry * 0.35, 0, Math.PI * 1.1, Math.PI * 1.7);
+    ctx.stroke();
+  }
+}
+
+interface ThemeLook {
+  /** Colour blended over the sand ("color" blend keeps its light and shade). */
+  tint: string;
+  /** Patches scattered on the ground. */
+  patch: string;
+  patches: number;
+  /** Small specks such as embers or crystals; empty for none. */
+  speck: string;
+}
+
+const THEMES: Record<MapTheme, ThemeLook> = {
+  marsh: { tint: "rgba(120,150,140,0.75)", patch: "236,240,228", patches: 14, speck: "" },
+  ash: { tint: "rgba(90,88,86,0.85)", patch: "30,28,27", patches: 16, speck: "255,120,40" },
+  rust: { tint: "rgba(170,70,40,0.7)", patch: "90,30,16", patches: 12, speck: "" },
+  glass: { tint: "rgba(120,170,235,0.8)", patch: "245,250,255", patches: 22, speck: "255,255,255" },
+  toxic: { tint: "rgba(140,160,60,0.75)", patch: "120,200,40", patches: 10, speck: "190,255,90" },
+};
+
+/** Later chapters: the sand recoloured, with patches and specks in the chapter's look. */
+function drawTheme(ctx: CanvasRenderingContext2D, w: number, h: number, theme: MapTheme, rnd: () => number): void {
+  const look = THEMES[theme];
+  ctx.save();
+  ctx.globalCompositeOperation = "color";
+  ctx.fillStyle = look.tint;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "source-over";
+  for (let i = 0; i < look.patches; i++) {
+    ctx.fillStyle = `rgba(${look.patch},${0.18 + rnd() * 0.2})`;
+    ctx.beginPath();
+    ctx.ellipse(rnd() * w, rnd() * h, 30 + rnd() * 70, 12 + rnd() * 26, rnd() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (look.speck) {
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = `rgba(${look.speck},${0.3 + rnd() * 0.5})`;
+      ctx.fillRect(rnd() * w, rnd() * h, 1.5 + rnd() * 2, 1.5 + rnd() * 2);
+    }
+  }
+  ctx.restore();
+}
+
 export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1): HTMLCanvasElement {
   const w = map.width;
   const h = map.height;
@@ -249,7 +319,9 @@ export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1
   ridge(ctx, "M40,560 C140,530 200,600 330,570", "#e2c995", 0.45);
   ridge(ctx, "M0,44 C150,24 260,74 420,49 S700,14 1000,54", "#8a6638", 0.35);
   ridge(ctx, "M40,564 C140,534 200,604 330,574", "#8a6638", 0.35);
+  if (map.theme) drawTheme(ctx, w, h, map.theme, mulberry32(map.seed + 1));
 
+  drawPools(ctx, map);
   drawRoad(ctx, map);
 
   const rnd = mulberry32(map.seed);
@@ -261,6 +333,7 @@ export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1
       const x = margin + rnd() * (w - margin * 2);
       const y = margin + rnd() * (h - margin * 2);
       if (path.distanceTo(x, y) < minDist + margin) continue;
+      if (inPool(map, x, y, margin)) continue;
       if (placed.some((p) => Math.hypot(p.x - x, p.y - y) < 90)) continue;
       placed.push({ x, y });
       return { x, y };

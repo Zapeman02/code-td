@@ -96,8 +96,11 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
     enemies[o++] =
       (e.shield ? ENEMY_FLAG.shield : 0) |
       (e.frozenLeft > 0 ? ENEMY_FLAG.frozen : 0) |
-      (e.slowLeft > 0 ? ENEMY_FLAG.slowed : 0) |
-      (e.has("camo") ? ENEMY_FLAG.camo : 0);
+      (e.slowLeft > 0 || e.auraSlow < 1 ? ENEMY_FLAG.slowed : 0) |
+      (e.has("camo") && !e.revealed && e.pingLeft <= 0 ? ENEMY_FLAG.camo : 0) |
+      (e.markLeft > 0 ? ENEMY_FLAG.marked : 0) |
+      (e.pingLeft > 0 ? ENEMY_FLAG.pinged : 0) |
+      (e.designateLeft > 0 ? ENEMY_FLAG.designated : 0);
     enemies[o++] = e.def.radius;
   }
 
@@ -340,10 +343,10 @@ function handle(w: World, msg: ToWorker): void {
   }
 }
 
-async function boot(watchdog: SharedArrayBuffer | null): Promise<void> {
+async function boot(watchdog: SharedArrayBuffer | null, pyodideUrl: string): Promise<void> {
   post({ type: "progress", text: "Loading Python…" });
-  const mod = (await import(/* @vite-ignore */ `${self.location.origin}/pyodide/pyodide.mjs`)) as typeof import("pyodide");
-  const py: PyodideAPI = await mod.loadPyodide({ indexURL: "/pyodide/" });
+  const mod = (await import(/* @vite-ignore */ `${pyodideUrl}pyodide.mjs`)) as typeof import("pyodide");
+  const py: PyodideAPI = await mod.loadPyodide({ indexURL: pyodideUrl });
   post({ type: "progress", text: "Booting turrets…" });
   const pyBrain = new PyBrain(py);
   if (watchdog) pyBrain.setWatchdog(watchdog);
@@ -357,7 +360,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   if (msg.type === "init") {
     if (started) return;
     started = true;
-    boot(msg.watchdog).catch((err: unknown) => {
+    boot(msg.watchdog, msg.pyodideUrl).catch((err: unknown) => {
       post({ type: "fatal", message: err instanceof Error ? err.message : String(err) });
     });
     return;

@@ -1,6 +1,7 @@
 import { AMMO } from "../data/ammo";
 import { TURRETS } from "../data/towers";
-import { TURRET_TYPES, type TurretType } from "../shared/codes";
+import type { TurretType } from "../shared/codes";
+import { RELEASED_TURRETS, turretChapter } from "../data/levels";
 import { drawTurretIcon } from "../render/sprites";
 import { computeStats } from "../sim/turret";
 import { button, el, setText, toggleClass } from "./dom";
@@ -12,7 +13,7 @@ const ICON_RES = 2;
 const PAGE_SIZE = 4;
 /** One page per wheel gesture, so a trackpad swipe doesn't flip through every page. */
 const WHEEL_GAP_MS = 350;
-const HOTKEYS: Record<TurretType, string> = { gunner: "Q", cannon: "W", sniper: "E", cryo: "R", missile: "T" };
+const HOTKEYS: Record<TurretType, string> = { gunner: "Q", cannon: "W", sniper: "E", cryo: "R", missile: "T", purifier: "Y", barricade: "U", radar: "I", spotter: "O" };
 
 export class Shop {
   private readonly cards = new Map<TurretType, HTMLElement>();
@@ -42,7 +43,7 @@ export class Shop {
       const target = this.page + Math.sign(ev.deltaY);
       if (target >= 0 && target < this.pages) this.turn(target - this.page);
     }, { passive: false });
-    for (const type of TURRET_TYPES) {
+    for (const type of RELEASED_TURRETS) {
       const def = TURRETS[type];
       const card = el("div", "card");
       card.dataset.testid = `card-${type}`;
@@ -69,7 +70,7 @@ export class Shop {
   }
 
   private get pages(): number {
-    return Math.ceil(TURRET_TYPES.length / PAGE_SIZE);
+    return Math.ceil(RELEASED_TURRETS.length / PAGE_SIZE);
   }
 
   private turn(delta: number): void {
@@ -78,7 +79,7 @@ export class Shop {
   }
 
   private showPage(): void {
-    TURRET_TYPES.forEach((type, i) => this.cards.get(type)?.classList.toggle("hidden", Math.floor(i / PAGE_SIZE) !== this.page));
+    RELEASED_TURRETS.forEach((type, i) => this.cards.get(type)?.classList.toggle("hidden", Math.floor(i / PAGE_SIZE) !== this.page));
     setText(this.pageText, `${this.page + 1}/${this.pages}`);
   }
 
@@ -94,7 +95,7 @@ export class Shop {
   }
 
   update(water: number, active: TurretType | null): void {
-    const activePage = active ? Math.floor(TURRET_TYPES.indexOf(active) / PAGE_SIZE) : this.page;
+    const activePage = active ? Math.floor(RELEASED_TURRETS.indexOf(active) / PAGE_SIZE) : this.page;
     if (activePage !== this.page) {
       this.page = activePage;
       this.showPage();
@@ -112,7 +113,7 @@ export class Shop {
     setText(this.tooltipTitle, `${def.name.toUpperCase()} [${HOTKEYS[type]}]`);
     this.tooltipBody.replaceChildren(
       el("div", "tooltip-desc", def.description),
-      ...(this.isLocked(type) ? [el("div", "tooltip-lock", "UNLOCKS IN CHAPTER 2")] : []),
+      ...(this.isLocked(type) ? [el("div", "tooltip-lock", `UNLOCKS IN CHAPTER ${turretChapter(type)}`)] : []),
       el("div", undefined, `DAMAGE ${stats.damage}  COOLDOWN ${def.cooldown}s  RANGE ${def.baseRange}`),
       el("div", "tooltip-ammo", "AMMO"),
       ...def.ammo.map((a) => el("div", undefined, `${AMMO[a].name} · ${AMMO[a].cost === 0 ? "free" : `${AMMO[a].cost} water`}`)),

@@ -17,6 +17,21 @@ export class Enemy {
   slowFactor = 1;
   slowLeft = 0;
   frozenLeft = 0;
+  /** Purifier wet-ground slow, set by the world every step; the strongest of it and slowFactor counts. */
+  auraSlow = 1;
+  /** Seconds left of a purifier's mark (bigger kill bonus). */
+  markLeft = 0;
+  /** Extra share of reward while marked. */
+  markBonus = 0;
+  /** Camo shown to every turret by a radar this step. */
+  revealed = false;
+  /** Radar ping: every turret in range sees it, cone and camo aside. */
+  pingLeft = 0;
+  pingSlow = 1;
+  /** Held by a kill-zone barricade this step: takes extra damage. */
+  trapped = false;
+  /** Spotter designation: linked turrets hit it harder. */
+  designateLeft = 0;
   lastDamageTime = -Infinity;
   /** Times anything hit it, shield hits included. */
   hits = 0;
@@ -48,11 +63,14 @@ export function updateEnemy(e: Enemy, path: Path, time: number, dt: number): "mo
     e.speedNow = 0;
   } else if (e.slowLeft > 0) {
     e.slowLeft -= dt;
-    e.speedNow = e.def.speed * e.slowFactor;
+    e.speedNow = e.def.speed * Math.min(e.slowFactor, e.auraSlow);
   } else {
-    e.speedNow = e.def.speed;
+    e.speedNow = e.def.speed * e.auraSlow;
     e.slowFactor = 1;
   }
+  e.markLeft = Math.max(0, e.markLeft - dt);
+  e.pingLeft = Math.max(0, e.pingLeft - dt);
+  e.designateLeft = Math.max(0, e.designateLeft - dt);
   e.dist += e.speedNow * dt;
   const p = path.pointAt(e.dist);
   e.x = p.x;

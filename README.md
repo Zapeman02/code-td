@@ -127,6 +127,12 @@ TypeScript, Vite, Canvas 2D, Web Worker (simulation + Pyodide), CodeMirror 6, Vi
 - Clear feedback: floating damage/water numbers, leak shake + sound, boss health bars.
 - Fix what Bloons gets wrong: list hotkeys in-game, show DPS and per-wave stats in the turret panel.
 
+## Publishing on itch.io
+
+1. `npm run itch` builds the game and packs it into `code-td-itch.zip`.
+2. On itch.io, create a project with kind **HTML** and upload the zip as "This file will be played in the browser".
+3. Set the viewport to 1280 × 720 and tick **SharedArrayBuffer support**: it turns on the watchdog that stops a stuck script. Without it the game still runs.
+
 ## Credits
 
 All music and sound effects are CC0 (public domain). Thanks to the creators:

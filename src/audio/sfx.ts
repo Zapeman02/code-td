@@ -1,6 +1,6 @@
 export const SOUNDS = [
   "gunner", "cannon", "sniper", "cryo", "missile", "explosion", "kill", "water",
-  "leak", "cleared", "place", "deploy", "error", "click", "boss", "sell", "overheat", "lose",
+  "leak", "cleared", "place", "deploy", "error", "click", "boss", "sell", "overheat", "lose", "purifier", "barricade", "radar", "spotter",
 ] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
@@ -64,7 +64,7 @@ export class Sfx {
     this.master.gain.value = this.muted ? 0 : this.volume;
     this.master.connect(ctx.destination);
     for (const name of SOUNDS) {
-      fetch(`/sfx/${name}.mp3`)
+      fetch(`sfx/${name}.mp3`)
         .then((r) => r.arrayBuffer())
         .then((data) => ctx.decodeAudioData(data))
         .then((buffer) => this.buffers.set(name, buffer))
