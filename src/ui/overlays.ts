@@ -4,6 +4,7 @@ import { button, el } from "./dom";
 import { starLabel } from "./worldMap";
 
 const TOAST_MS = 2200;
+const BANNER_MS = 2600;
 const MAX_TOASTS = 4;
 const MIN_WIDTH = 1000;
 
@@ -103,6 +104,15 @@ export class Overlays {
     this.toasts.append(t);
     while (this.toasts.children.length > MAX_TOASTS) this.toasts.firstElementChild?.remove();
     window.setTimeout(() => t.remove(), TOAST_MS);
+  }
+
+  /** Big warning across the top of the map, e.g. when a boss rolls in. */
+  banner(title: string, sub: string): void {
+    const b = el("div", "banner");
+    b.dataset.testid = "banner";
+    b.append(el("div", "banner-title", title), el("div", "banner-sub", sub));
+    this.toasts.parentElement?.append(b);
+    window.setTimeout(() => b.remove(), BANNER_MS);
   }
 
   hideResults(): void {

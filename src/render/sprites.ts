@@ -335,6 +335,64 @@ interface TurretSprite {
 
 const turretSprites = new Map<string, TurretSprite>();
 const enemySprites: HTMLCanvasElement[] = [];
+
+/** HP share below which an enemy shows each damage stage (1 = scorched, 2 = wrecked). */
+const DAMAGE_STAGES = [0.66, 0.33] as const;
+const SPARK_CHANCE = 0.35;
+
+export function damageStage(hp: number): number {
+  return hp < DAMAGE_STAGES[1] ? 2 : hp < DAMAGE_STAGES[0] ? 1 : 0;
+}
+
+/** Small deterministic noise so every type gets its own fixed scars. */
+function noise(seed: number): number {
+  const x = Math.sin(seed * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** Scorch marks and cracks painted only onto the body (source-atop). */
+function drawDamage(ctx: CanvasRenderingContext2D, half: number, stage: number, seed: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  const marks = stage * 3;
+  for (let i = 0; i < marks; i++) {
+    const x = (noise(seed + i) * 2 - 1) * half * 0.8;
+    const y = (noise(seed + i + 50) * 2 - 1) * half * 0.45;
+    const r = half * (0.15 + noise(seed + i + 90) * 0.15);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(12,8,5,0.85)");
+    g.addColorStop(1, "rgba(12,8,5,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.strokeStyle = "rgba(10,6,4,0.9)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i < stage * 2; i++) {
+    let x = (noise(seed + i + 200) * 2 - 1) * half * 0.6;
+    let y = (noise(seed + i + 300) * 2 - 1) * half * 0.35;
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 3; k++) {
+      x += (noise(seed + i * 7 + k) - 0.5) * half * 0.5;
+      y += (noise(seed + i * 7 + k + 40) - 0.5) * half * 0.4;
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.stroke();
+  if (stage >= 2) {
+    // A lost armour plate: a dark hole with a bare-metal edge.
+    const x = (noise(seed + 400) - 0.5) * half * 0.8;
+    const y = (noise(seed + 401) - 0.5) * half * 0.5;
+    const w = half * 0.45;
+    const h = half * 0.3;
+    ctx.fillStyle = "#14100c";
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.strokeStyle = "#9a8a76";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  }
+  ctx.restore();
+}
 let shadowSprite: HTMLCanvasElement | null = null;
 
 function turretSprite(type: TurretType, tiers: Tiers = [0, 0]): TurretSprite {
@@ -347,11 +405,17 @@ function turretSprite(type: TurretType, tiers: Tiers = [0, 0]): TurretSprite {
   return s;
 }
 
-function enemySprite(index: number): HTMLCanvasElement {
-  let s = enemySprites[index];
+function enemySprite(index: number, stage = 0): HTMLCanvasElement {
+  const key = index * (DAMAGE_STAGES.length + 1) + stage;
+  let s = enemySprites[key];
   if (!s) {
-    s = makeSprite(ENEMY_SPRITE_SIZE, ENEMY_DRAW[index] ?? ENEMY_DRAW[0]);
-    enemySprites[index] = s;
+    const draw = ENEMY_DRAW[index] ?? ENEMY_DRAW[0];
+    const half = ENEMY_BODY_HALF_LENGTH[index] ?? ENEMY_BODY_HALF_LENGTH[0];
+    s = makeSprite(ENEMY_SPRITE_SIZE, (ctx) => {
+      draw(ctx);
+      if (stage > 0) drawDamage(ctx, half, stage, index * 17 + 3);
+    });
+    enemySprites[key] = s;
   }
   return s;
 }
@@ -369,7 +433,7 @@ function getShadow(): HTMLCanvasElement {
 
 export function warmSprites(): void {
   for (const t of TURRET_TYPES) turretSprite(t);
-  for (let i = 0; i < ENEMY_DRAW.length; i++) enemySprite(i);
+  for (let i = 0; i < ENEMY_DRAW.length; i++) for (let stage = 0; stage <= DAMAGE_STAGES.length; stage++) enemySprite(i, stage);
   getShadow();
 }
 
@@ -416,7 +480,7 @@ export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): voi
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: number, y: number, heading: number, radius: number): void {
+export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: number, y: number, heading: number, radius: number, hp = 1): void {
   const sh = radius * 3.2;
   ctx.drawImage(getShadow(), x - sh / 2 + 2, y - sh / 2 + 3, sh, sh);
   const a = (heading * Math.PI) / 180;
@@ -424,8 +488,14 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: n
   const s = Math.sin(a) * dpr;
   ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
   const size = ENEMY_SPRITE_SIZE * ((radius * ENEMY_HALF_LENGTH_PER_RADIUS) / (ENEMY_BODY_HALF_LENGTH[typeIndex] ?? ENEMY_BODY_HALF_LENGTH[0]));
-  ctx.drawImage(enemySprite(typeIndex), -size / 2, -size / 2, size, size);
+  const stage = damageStage(hp);
+  ctx.drawImage(enemySprite(typeIndex, stage), -size / 2, -size / 2, size, size);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (stage === 2 && Math.random() < SPARK_CHANCE) {
+    ctx.fillStyle = Math.random() < 0.5 ? "#ffe2a8" : "#ffb547";
+    const r = radius * 0.7;
+    ctx.fillRect(x + (Math.random() - 0.5) * r * 2, y + (Math.random() - 0.5) * r * 2, 2, 2);
+  }
 }
 
 export function drawTurretIcon(ctx: CanvasRenderingContext2D, type: TurretType, cx: number, cy: number): void {

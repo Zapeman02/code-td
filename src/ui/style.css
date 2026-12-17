@@ -405,3 +405,29 @@ button:disabled { cursor: default; }
 .ps-enemy { display: flex; align-items: center; gap: 6px; font-size: 14px; letter-spacing: 1px; }
 .ps-enemy-name { flex: 1; }
 .ps-count { width: 28px; text-align: center; color: var(--sand); }
+
+/* ---- boss banner ---- */
+.banner { position: absolute; left: 0; width: 1000px; top: 70px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0;
+  background: linear-gradient(90deg, transparent, #4a160acc 20%, #4a160acc 80%, transparent); pointer-events: none; z-index: 41;
+  animation: banner-in 2.6s ease-out forwards; }
+.banner-title { font-size: 44px; letter-spacing: 12px; color: #ffb547; text-shadow: 0 2px 0 #000, 0 0 18px #a4441c; }
+.banner-sub { font-size: 14px; letter-spacing: 4px; color: var(--bone); }
+@keyframes banner-in { 0% { opacity: 0; transform: scaleY(0.2); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- wave report ---- */
+.wave-report { position: absolute; left: 14px; top: 14px; width: 260px; display: flex; flex-direction: column; gap: 3px; z-index: 4; animation: toast-in var(--fast) ease-out; }
+.wr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.wr-title { font-size: 15px; letter-spacing: 4px; color: var(--sand); }
+.wr-stat { display: flex; justify-content: space-between; font-size: 13px; letter-spacing: 2px; color: #a8987f; }
+.wr-stat b { color: var(--bone); font-weight: normal; }
+.wr-leaks { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.wr-ok { font-size: 13px; letter-spacing: 3px; color: var(--ok); }
+.wr-leak { display: flex; flex-direction: column; font-size: 12px; letter-spacing: 1px; color: #a8987f; padding-left: 8px; border-left: 3px solid var(--rust-l); }
+.wr-leak b { color: var(--bone); font-weight: normal; letter-spacing: 2px; }
+.wr-more { font-size: 12px; color: #7d6d5a; }
+
+/* ---- hotkeys ---- */
+.hotkeys { position: absolute; right: 16px; top: 14px; width: 330px; z-index: 4; animation: toast-in var(--fast) ease-out; }
+.hk-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; font-size: 13px; letter-spacing: 1px; color: #a8987f; }
+.hk-list kbd { font: 11px var(--code-font); color: var(--sand); background: #1c1814; border: 1px solid #0a0807; padding: 2px 6px; text-align: center; }
+.hk-btn { flex: 0 0 34px; }

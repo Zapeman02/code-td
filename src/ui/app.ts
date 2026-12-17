@@ -9,15 +9,17 @@ import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnl
 import { SaveStore, SettingsStore } from "../save/save";
 import type { SaveState } from "../sim/save";
 import type { LevelResult } from "../sim/world";
-import { DEFAULT_CODE, type TurretType } from "../shared/codes";
+import { DEFAULT_CODE, ENEMY_TYPES, type TurretType } from "../shared/codes";
+import { ENEMIES } from "../data/enemies";
 import { distSq } from "../sim/geometry";
 import { Path } from "../sim/path";
-import type { LevelSetup, PracticeConfig, Snapshot, Speed, TurretView } from "../worker/protocol";
+import { ENEMY_STRIDE, type LevelSetup, type PracticeConfig, type Snapshot, type Speed, type TurretView } from "../worker/protocol";
 import { ApiManual } from "./apiManual";
 import { Archive } from "./archive";
 import { Controls } from "./controls";
 import { DebugOverlay } from "./debugOverlay";
 import { button, el } from "./dom";
+import { HotkeyHelp } from "./hotkeyHelp";
 import { Hud } from "./hud";
 import { IntroCard, type Intro } from "./introCard";
 import { LogStore } from "./logStore";
@@ -29,11 +31,13 @@ import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
 import { TurretPanel } from "./turretPanel";
 import { Tutorial } from "./tutorial";
+import { WaveReport } from "./waveReport";
 import { Workshop } from "./workshop";
 import { WorldMap } from "./worldMap";
 
 const STAGE_W = 1280;
 const STAGE_H = 720;
+const BOSS = ENEMY_TYPES.indexOf("boss");
 const HOTKEYS: Record<string, TurretType> = { KeyQ: "gunner", KeyW: "cannon", KeyE: "sniper", KeyR: "cryo" };
 
 export class App {
@@ -70,12 +74,15 @@ export class App {
   private readonly manual: ApiManual;
   private readonly archive: Archive;
   private readonly debug: DebugOverlay;
+  private readonly waveReport: WaveReport;
+  private readonly hotkeys: HotkeyHelp;
   private placeType: TurretType | null = null;
   /** Turret being moved: the next map click picks its new spot. */
   private moveId: number | null = null;
   private mouse: { x: number; y: number } | null = null;
   private resultShown = false;
   private pauseKey = "";
+  private bossOnField = false;
 
   constructor(host: HTMLElement) {
     const stage = this.stage;
@@ -109,6 +116,7 @@ export class App {
       setSpeed: (speed) => this.setSpeed(speed),
       setAuto: (on) => this.client.send({ type: "setAutoStart", on }),
       startWave: () => this.startWave(),
+      hotkeys: () => this.hotkeys.toggle(),
     });
 
     this.overlays = new Overlays(stage, {
@@ -182,6 +190,8 @@ export class App {
     });
 
     this.debug = new DebugOverlay(layer);
+    this.waveReport = new WaveReport(layer);
+    this.hotkeys = new HotkeyHelp(layer);
     this.tutorial = new Tutorial(stage, {
       snapshot: () => this.client.snapshot,
       placeType: () => this.placeType,
@@ -222,8 +232,13 @@ export class App {
     };
     this.client.onEvents = (events) => {
       for (const e of events) {
-        if (e.type === "waveStart") this.overlays.toast(`WAVE ${e.wave} INCOMING`);
-        else if (e.type === "waveEnd") this.overlays.toast(`WAVE ${e.wave} CLEARED`);
+        if (e.type === "waveStart") {
+          this.overlays.toast(`WAVE ${e.wave} INCOMING`);
+          this.waveReport.hide();
+        } else if (e.type === "waveEnd") {
+          this.overlays.toast(`WAVE ${e.wave} CLEARED`);
+          this.waveReport.show(e.wave, e.stats);
+        }
         else if (e.type === "gameOver") this.showResult(() => this.overlays.showGameOver(e.wave));
         else if (e.type === "win") this.showResult(() => this.levelCleared(e.result));
       }
@@ -233,6 +248,7 @@ export class App {
       if (snap) {
         this.debug.onSnapshot(snap);
         this.applySnapshot(snap);
+        this.checkBoss();
       }
     };
   }
@@ -280,6 +296,7 @@ export class App {
     this.manual.close();
     this.intro.close();
     this.overlays.hideResults();
+    this.waveReport.hide();
     this.select(null);
     this.cancelPlacement();
   }
@@ -384,6 +401,14 @@ export class App {
     this.onErrorPause(snap);
   }
 
+  private checkBoss(): void {
+    const buf = this.client.enemies;
+    let boss = false;
+    for (let i = 0; i < buf.length && !boss; i += ENEMY_STRIDE) boss = buf[i] === BOSS;
+    if (boss && !this.bossOnField) this.overlays.banner(`${ENEMIES.boss.name.toUpperCase()} INCOMING`, ENEMIES.boss.description.toUpperCase());
+    this.bossOnField = boss;
+  }
+
   private onErrorPause(snap: Snapshot): void {
     const p = snap.errorPause;
     const key = p ? `${snap.wave}:${p.turretId}:${p.text}` : "";
@@ -425,6 +450,7 @@ export class App {
       if (this.manual.isOpen()) this.manual.close();
       else if (this.archive.isOpen()) this.archive.close();
       else if (this.terminal.isOpen()) this.terminal.close();
+      else if (this.hotkeys.isOpen()) this.hotkeys.close();
       else if (this.placeType || this.moveId !== null) this.cancelPlacement();
       else this.select(null);
       return;
@@ -440,6 +466,7 @@ export class App {
     const type = HOTKEYS[ev.code];
     if (type) this.pickType(type);
     else if (ev.code === "KeyM") this.manual.open();
+    else if (ev.key === "?") this.hotkeys.toggle();
     else if (ev.code === "KeyV") {
       this.ui.showAllCones = !this.ui.showAllCones;
       this.settings = { ...this.settings, showAllCones: this.ui.showAllCones };

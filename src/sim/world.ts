@@ -46,8 +46,28 @@ export interface LevelResult {
   codeLines: number;
   maxCodeLines: number;
 }
-export type GameEvent = { type: "waveStart" | "waveEnd" | "gameOver"; wave: number } | { type: "win"; wave: number; result: LevelResult };
-export type EffectKind = "tracer" | "explosion" | "impact" | "muzzle";
+export interface LeakReport {
+  type: EnemyType;
+  reason: string;
+}
+/** What happened during one wave, for the post-wave card. */
+export interface WaveStats {
+  shots: number;
+  misses: number;
+  /** Damage past what was needed to kill. */
+  overkill: number;
+  /** Turret-seconds spent scanning. */
+  scanSeconds: number;
+  leaks: LeakReport[];
+}
+const emptyStats = (): WaveStats => ({ shots: 0, misses: 0, overkill: 0, scanSeconds: 0, leaks: [] });
+
+export type GameEvent =
+  | { type: "waveStart" | "gameOver"; wave: number }
+  | { type: "waveEnd"; wave: number; stats: WaveStats }
+  | { type: "win"; wave: number; result: LevelResult };
+/** damage/reward: x2 holds the amount. */
+export type EffectKind = "tracer" | "explosion" | "impact" | "muzzle" | "damage" | "reward";
 export interface Effect {
   kind: EffectKind;
   x1: number;
@@ -121,6 +141,7 @@ export class World {
   errorPause: ErrorPause | null = null;
 
   private waveStartTime = 0;
+  private stats = emptyStats();
   /** Enemies each hook request was given, to resolve the hook's answer. */
   private readonly hookEnemies = new Map<number, Enemy[]>();
   private nextEnemyId = 1;
@@ -331,6 +352,7 @@ export class World {
     this.phase = "wave";
     this.autoStartLeft = -1;
     this.waveStartTime = this.time;
+    this.stats = emptyStats();
     for (const t of this.turrets) {
       t.resetForBuild();
       t.damageDealt = 0;
@@ -374,6 +396,7 @@ export class World {
           this.hull -= Math.min(Math.ceil(e.hp), MAX_LEAK_DAMAGE);
           this.leaks++;
         }
+        if (!this.stress) this.stats.leaks.push({ type: e.def.type, reason: this.leakReason(e) });
         e.alive = false;
         this.enemiesDirty = true;
       }
@@ -406,6 +429,15 @@ export class World {
     if (spawner.done && this.enemies.length === 0) this.endWave();
   }
 
+  private leakReason(e: Enemy): string {
+    const seesCamo = this.unlocks.has("radar") || this.turrets.some((t) => t.stats.seesCamo);
+    if (e.has("camo") && !seesCamo) return "Camo: no turret could see it";
+    if (e.hits === 0) return "Never hit";
+    if (e.has("armored")) return "Armored: normal ammo does a quarter damage";
+    if (e.has("regen")) return "Repaired itself between hits";
+    return `Got through with ${Math.ceil((e.hp / e.maxHp) * 100)}% HP`;
+  }
+
   /** Simulation steps since the level started. */
   get tick(): number {
     return Math.round(this.time / DT);
@@ -426,7 +458,7 @@ export class World {
     this.projectiles = [];
     for (const t of this.turrets) t.resetForBuild();
     this.installQueued();
-    this.events.push({ type: "waveEnd", wave: this.wave });
+    this.events.push({ type: "waveEnd", wave: this.wave, stats: this.stats });
     if (!this.level.endless && !this.practice && this.wave === this.level.waves.length) {
       this.won = true;
       this.events.push({ type: "win", wave: this.wave, result: this.result() });
@@ -458,6 +490,7 @@ export class World {
     t.heat = Math.max(0, t.heat - COOLING_LEVELS[t.coolLevel].rate * (waiting ? WAIT_COOL_MUL : 1) * DT);
     t.cooldownLeft = Math.max(0, t.cooldownLeft - DT);
     t.abilityLeft = Math.max(0, t.abilityLeft - DT);
+    if (t.action.kind === "scan") this.stats.scanSeconds += DT;
     t.sinceDecision += DT;
     if (t.overheatLeft > 0) {
       t.overheatLeft -= DT;
@@ -571,15 +604,21 @@ export class World {
     switch (def.projectile) {
       case "hitscan":
         this.effects.push({ kind: "tracer", x1: t.x, y1: t.y, x2: ax, y2: ay });
+        this.stats.shots++;
         if (target) {
           this.hitEnemy(target, s.damage, ammo, s.slowFactor, s.slowDuration, t);
         } else {
           const r = HITSCAN_POINT_RADIUS;
           const count = this.enemies.length;
+          let hit = false;
           for (let i = 0; i < count; i++) {
             const e = this.enemies[i];
-            if (e.alive && distSq(e.x, e.y, ax, ay) <= r * r) this.hitEnemy(e, s.damage, ammo, s.slowFactor, s.slowDuration, t);
+            if (e.alive && distSq(e.x, e.y, ax, ay) <= r * r) {
+              this.hitEnemy(e, s.damage, ammo, s.slowFactor, s.slowDuration, t);
+              hit = true;
+            }
           }
+          if (!hit) this.stats.misses++;
         }
         break;
       case "bullet":
@@ -702,19 +741,27 @@ export class World {
     p.y = p.ty;
     p.alive = false;
     this.projectilesDirty = true;
+    this.stats.shots++;
     if (p.kind === "shell") {
       const count = this.enemies.length;
+      let hit = false;
       for (let i = 0; i < count; i++) {
         const e = this.enemies[i];
         if (!e.alive) continue;
         const reach = p.splashRadius + e.def.radius;
-        if (distSq(e.x, e.y, p.tx, p.ty) <= reach * reach) this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
+        if (distSq(e.x, e.y, p.tx, p.ty) <= reach * reach) {
+          this.hitEnemy(e, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
+          hit = true;
+        }
       }
+      if (!hit) this.stats.misses++;
       this.effects.push({ kind: "explosion", x1: p.tx, y1: p.ty, x2: p.splashRadius, y2: 0 });
       if (p.cluster > 0) this.dropBomblets(p);
     } else if (target?.alive) {
       this.hitEnemy(target, p.damage, p.ammo, p.slowFactor, p.slowDuration, p.owner);
       this.effects.push({ kind: "impact", x1: p.tx, y1: p.ty, x2: p.tx, y2: p.ty });
+    } else {
+      this.stats.misses++;
     }
   }
 
@@ -726,6 +773,7 @@ export class World {
       e.slowFactor = Math.min(e.slowFactor, slowFactor);
       e.slowLeft = Math.max(e.slowLeft, slowDuration);
     }
+    e.hits++;
     if (e.shield) {
       e.shield = false;
       e.lastDamageTime = this.time;
@@ -733,8 +781,10 @@ export class World {
     }
     const dealt = damage * damageMultiplier(e, ammo);
     if (owner) owner.damageDealt += Math.min(Math.max(e.hp, 0), dealt);
+    if (dealt > e.hp && e.alive) this.stats.overkill += dealt - Math.max(e.hp, 0);
     e.hp -= dealt;
     e.lastDamageTime = this.time;
+    if (!this.stress) this.effects.push({ kind: "damage", x1: e.x, y1: e.y - e.def.radius, x2: dealt, y2: 0 });
     if (e.hp <= 0 && e.alive) this.kill(e);
   }
 
@@ -742,6 +792,7 @@ export class World {
     e.alive = false;
     this.enemiesDirty = true;
     this.water += e.def.reward;
+    if (!this.stress) this.effects.push({ kind: "reward", x1: e.x, y1: e.y, x2: e.def.reward, y2: 0 });
     if (e.has("splitter")) {
       for (const offset of SPLIT_OFFSETS) this.spawnEnemy(SPLIT_CHILD, Math.max(0, e.dist + offset), e.hpMul);
     }

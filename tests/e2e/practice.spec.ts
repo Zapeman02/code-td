@@ -41,3 +41,20 @@ test("practice simulator: print console, pause, step and inspect", async ({ page
   await page.getByTestId("btn-debug-pause").click();
   await expect(page.getByTestId("debug-tick")).not.toContainText("PAUSED");
 });
+
+test("wave report after a wave, hotkey list on ?", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto("/");
+  await expect(page.getByTestId("loading")).toBeHidden({ timeout: 45000 });
+  await page.getByTestId("btn-practice").click();
+  await page.getByTestId("btn-practice-start").click();
+  await page.getByTestId("speed-3").click();
+  await page.getByTestId("btn-start").click();
+  await expect(page.getByTestId("wave-report")).toContainText("WAVE 1 REPORT", { timeout: 60000 });
+  await expect(page.getByTestId("wave-report")).toContainText("SHOTS");
+  await page.keyboard.press("Shift+Slash");
+  await expect(page.getByTestId("hotkeys")).toBeVisible();
+  await page.screenshot({ path: "test-results/wave-report.png" });
+  await page.getByTestId("btn-hotkeys-close").click();
+  await expect(page.getByTestId("hotkeys")).toBeHidden();
+});

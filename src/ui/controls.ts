@@ -11,7 +11,7 @@ export class Controls {
 
   constructor(
     parent: HTMLElement,
-    private readonly actions: { setSpeed(speed: Speed): void; setAuto(on: boolean): void; startWave(): void },
+    private readonly actions: { setSpeed(speed: Speed): void; setAuto(on: boolean): void; startWave(): void; hotkeys(): void },
   ) {
     const row = el("div", "speed");
     for (const s of SPEEDS) {
@@ -20,7 +20,7 @@ export class Controls {
       row.append(b);
     }
     this.auto = button("AUTO", "btn-auto", () => this.actions.setAuto(!this.autoOn), "speed-btn auto-btn");
-    row.append(this.auto);
+    row.append(this.auto, button("?", "btn-hotkeys", () => this.actions.hotkeys(), "speed-btn hk-btn"));
     this.start = button("START WAVE", "btn-start", () => this.actions.startWave(), "go");
     parent.append(row, this.start);
   }

@@ -18,6 +18,8 @@ export class Enemy {
   slowLeft = 0;
   frozenLeft = 0;
   lastDamageTime = -Infinity;
+  /** Times anything hit it, shield hits included. */
+  hits = 0;
   hpMul: number;
 
   constructor(readonly id: number, readonly def: EnemyDef, dist: number, hpMul: number) {

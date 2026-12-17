@@ -1,7 +1,8 @@
 import type { GameClient } from "../game/client";
 import type { MapDef } from "../data/maps";
 import { DEFAULT_WIDTH, TURRETS, TURRET_RADIUS } from "../data/towers";
-import type { TurretType } from "../shared/codes";
+import { ENEMY_TYPES, type TurretType } from "../shared/codes";
+import { ENEMIES } from "../data/enemies";
 import {
   EFFECT_STRIDE,
   ENEMY_FLAG,
@@ -22,7 +23,10 @@ const TRACER = 0;
 const EXPLOSION = 1;
 const IMPACT = 2;
 const MUZZLE = 3;
-const LIFETIME = [0.08, 0.35, 0.15, 0.06];
+const DAMAGE = 4;
+const REWARD = 5;
+const LIFETIME = [0.08, 0.35, 0.15, 0.06, 0.6, 1.0];
+const NUMBER_RISE = 22;
 const MAX_EFFECTS = 512;
 const DEG = Math.PI / 180;
 const DASH_CONE: number[] = [2, 5];
@@ -30,6 +34,8 @@ const DASH_SHIELD: number[] = [5, 3];
 const NO_DASH: number[] = [];
 const CONE_RAMP = 0.28;
 const MUZZLE_OFFSET = 34;
+const BOSS = ENEMY_TYPES.indexOf("boss");
+const BOSS_BAR_W = 420;
 
 const ghostView: TurretView = {
   id: -1, type: "gunner", x: 0, y: 0, angle: 0, width: DEFAULT_WIDTH, range: 0,
@@ -170,6 +176,7 @@ export class Renderer {
 
   private drawEnemies(buf: Float32Array): void {
     const ctx = this.ctx;
+    let bossHp = -1;
     for (let i = 0; i + ENEMY_STRIDE <= buf.length; i += ENEMY_STRIDE) {
       const type = buf[i];
       const x = buf[i + 1];
@@ -178,9 +185,10 @@ export class Renderer {
       const hp = buf[i + 4];
       const flags = buf[i + 5];
       const radius = buf[i + 6];
+      if (type === BOSS && hp > bossHp) bossHp = hp;
       const camo = (flags & ENEMY_FLAG.camo) !== 0;
       if (camo) ctx.globalAlpha = 0.45;
-      drawEnemy(ctx, type, x, y, heading, radius);
+      drawEnemy(ctx, type, x, y, heading, radius, hp);
       if ((flags & ENEMY_FLAG.frozen) !== 0) {
         ctx.fillStyle = "rgba(150,210,255,0.45)";
         ctx.beginPath();
@@ -214,6 +222,25 @@ export class Renderer {
         ctx.fillRect(bx, by, 24 * (hp < 0 ? 0 : hp), 3);
       }
     }
+    if (bossHp >= 0) this.drawBossBar(bossHp);
+  }
+
+  private drawBossBar(hp: number): void {
+    const ctx = this.ctx;
+    const x = (this.width - BOSS_BAR_W) / 2;
+    const y = 14;
+    ctx.fillStyle = "rgba(20,14,10,0.85)";
+    ctx.fillRect(x - 8, y - 6, BOSS_BAR_W + 16, 34);
+    ctx.fillStyle = "#e8dcc0";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(ENEMIES.boss.name.toUpperCase(), x, y + 5);
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.ceil(Math.max(0, hp) * 100)}%`, x + BOSS_BAR_W, y + 5);
+    ctx.fillStyle = "#14110e";
+    ctx.fillRect(x, y + 10, BOSS_BAR_W, 10);
+    ctx.fillStyle = "#a4441c";
+    ctx.fillRect(x, y + 10, BOSS_BAR_W * Math.max(0, hp), 10);
   }
 
   private drawTurretFull(t: TurretView, now: number): void {
@@ -319,6 +346,19 @@ export class Renderer {
           ctx.lineTo(x1 + Math.cos(a) * len, y1 + Math.sin(a) * len);
         }
         ctx.stroke();
+      } else if (kind === DAMAGE || kind === REWARD) {
+        const reward = kind === REWARD;
+        const text = reward ? `+${Math.round(x2)}` : x2 >= 1 ? String(Math.round(x2)) : x2.toFixed(1);
+        const y = y1 - p * NUMBER_RISE - (reward ? 0 : 4);
+        ctx.globalAlpha = fade;
+        ctx.font = reward ? "bold 14px sans-serif" : "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#1a0d06";
+        ctx.fillStyle = reward ? "#7fc4d8" : "#ffe2a8";
+        ctx.strokeText(text, x1 + (reward ? 0 : (slot % 5) - 2), y);
+        ctx.fillText(text, x1 + (reward ? 0 : (slot % 5) - 2), y);
+        ctx.globalAlpha = 1;
       } else if (kind === EXPLOSION) {
         const r = Math.max(6, x2) * (0.3 + 0.7 * Math.sqrt(p));
         ctx.fillStyle = `rgba(226,201,149,${0.45 * fade})`;
