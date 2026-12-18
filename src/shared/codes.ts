@@ -17,6 +17,10 @@ export function traitsToMask(traits: readonly Trait[]): number {
   return mask;
 }
 
+/** Upgrade tiers as turret.has() names them: path A or B, tier 1 – 3. */
+export const TIER_NAMES = ["a1", "a2", "a3", "b1", "b2", "b3"] as const;
+export type TierName = (typeof TIER_NAMES)[number];
+
 export const AMMO_TYPES = ["normal", "pierce", "explosive", "cryo"] as const;
 export type Ammo = (typeof AMMO_TYPES)[number];
 
@@ -37,7 +41,7 @@ export type AbilityId = (typeof ABILITY_IDS)[number];
 export const HOOK_IDS = [...ABILITY_IDS, "guide"] as const;
 export type HookId = (typeof HOOK_IDS)[number];
 
-export const ENEMY_TYPES = ["basic", "fast", "armored", "shielded", "splitter", "camo", "regen", "boss"] as const;
+export const ENEMY_TYPES = ["basic", "fast", "armored", "shielded", "splitter", "runner", "regen", "boss"] as const;
 export type EnemyType = (typeof ENEMY_TYPES)[number];
 
 export const DEFAULT_CODE = `def action(turret, enemies):

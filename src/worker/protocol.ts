@@ -40,7 +40,7 @@ export interface LevelSetup {
 export interface PracticeConfig {
   turretType: TurretType;
   tiers: Tiers;
-  enemies: { type: EnemyType; count: number }[];
+  enemies: { type: EnemyType; count: number; camo?: boolean }[];
 }
 
 export type TurretState = "idle" | "scan" | "fire" | "wait" | "stall" | "overheat";
@@ -67,7 +67,7 @@ export interface Snapshot {
 export const ENEMY_STRIDE = 7;
 export const PROJECTILE_STRIDE = 4;
 export const EFFECT_STRIDE = 5;
-export const ENEMY_FLAG = { shield: 1, frozen: 2, slowed: 4, camo: 8, marked: 16, pinged: 32, designated: 64 } as const;
+export const ENEMY_FLAG = { shield: 1, frozen: 2, slowed: 4, camo: 8, marked: 16, pinged: 32, designated: 64, camoSkin: 128 } as const;
 export const PROJECTILE_KINDS = ["bullet", "shell", "frost", "missile", "barricade"] as const;
 export const EFFECT_KINDS = ["tracer", "explosion", "impact", "muzzle", "damage", "reward"] as const;
 

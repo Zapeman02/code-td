@@ -35,7 +35,7 @@ import { angleDiff, angleTo, clamp, distSq, normAngle, rotateToward } from "./ge
 import { Path } from "./path";
 import type { Projectile } from "./projectile";
 import { StressSpawner, WaveSpawner, type Spawner } from "./spawner";
-import { MARK_TIME, PING_AMP, Turret, VENT_INTERVAL } from "./turret";
+import { MARK_TIME, PING_AMP, Turret } from "./turret";
 
 export type Phase = "build" | "wave" | "gameover";
 export interface LevelResult {
@@ -112,6 +112,9 @@ const MISSILE_FUSE = 6;
 const SALVO_SPREAD = 18;
 
 export const moveCost = (type: TurretType): number => Math.round(TURRETS[type].cost * MOVE_COST_RATIO);
+
+/** Leak reason when nothing on the map could see a camo enemy. */
+export const CAMO_LEAK = "Camo: no turret could see it";
 
 const ALL_TIERS = (): Record<TurretType, Tiers> =>
   Object.fromEntries(TURRET_TYPES.map((t) => [t, [MAX_TIER, MAX_TIER] as const])) as Record<TurretType, Tiers>;
@@ -409,8 +412,8 @@ export class World {
 
     this.time += DT;
 
-    for (const type of spawner.update(DT)) {
-      this.spawnEnemy(type, 0, spawner.hpMul);
+    for (const spawn of spawner.update(DT)) {
+      this.spawnEnemy(spawn.enemy, 0, spawner.hpMul, spawn.camo);
     }
 
     this.updateSupport();
@@ -461,6 +464,7 @@ export class World {
       e.auraSlow = e.pingLeft > 0 ? e.pingSlow : 1;
       e.revealed = false;
       e.trapped = false;
+      e.mistAmp = 0;
     }
     for (const t of this.turrets) {
       t.coolBoost = 1;
@@ -505,14 +509,7 @@ export class World {
     if (s.coolAura > 1) for (const o of this.turrets) if (this.inAura(t, o.x, o.y, 0)) o.coolBoost = Math.max(o.coolBoost, s.coolAura);
     const inRange = this.enemies.filter((e) => e.alive && this.inAura(t, e.x, e.y, e.def.radius));
     if (s.auraSlow < 1) for (const e of inRange) e.auraSlow = Math.min(e.auraSlow, s.auraSlow);
-    if (s.ventDamage > 0) {
-      t.ventLeft = Math.max(0, t.ventLeft - DT);
-      if (t.ventLeft === 0 && inRange.length > 0) {
-        t.ventLeft = VENT_INTERVAL;
-        this.effects.push({ kind: "explosion", x1: t.x, y1: t.y, x2: t.auraRange, y2: 0 });
-        for (const e of inRange) if (e.alive) this.hitEnemy(e, s.ventDamage, "normal", 1, 0, t);
-      }
-    }
+    if (s.mistAmp > 0) for (const e of inRange) e.mistAmp = Math.max(e.mistAmp, s.mistAmp);
   }
 
   private inAura(t: Turret, x: number, y: number, radius: number): boolean {
@@ -522,7 +519,7 @@ export class World {
 
   private leakReason(e: Enemy): string {
     const seesCamo = this.turrets.some((t) => t.stats.seesCamo || t.def.type === "radar");
-    if (e.has("camo") && !seesCamo) return "Camo: no turret could see it";
+    if (e.has("camo") && !seesCamo) return CAMO_LEAK;
     if (e.hits === 0) return "Never hit";
     if (e.has("armored")) return "Armored: normal ammo does a quarter damage";
     if (e.has("regen")) return "Repaired itself between hits";
@@ -534,8 +531,8 @@ export class World {
     return Math.round(this.time / DT);
   }
 
-  private spawnEnemy(type: EnemyType, dist: number, hpMul: number): void {
-    const e = new Enemy(this.nextEnemyId++, ENEMIES[type], dist, hpMul);
+  private spawnEnemy(type: EnemyType, dist: number, hpMul: number, camo = false): void {
+    const e = new Enemy(this.nextEnemyId++, ENEMIES[type], dist, hpMul, camo);
     const p = this.path.pointAt(e.dist);
     e.x = p.x;
     e.y = p.y;
@@ -683,7 +680,7 @@ export class World {
       this.water -= cost;
     }
     const rate = action.rate;
-    t.heat += def.heatPerShot * rate * rate;
+    t.heat += def.heatPerShot * t.stats.heatMul * rate * rate;
     t.cooldownLeft = t.stats.cooldown / rate / t.fireBoost;
     if (t.heat >= MAX_HEAT) {
       t.overheatLeft = OVERHEAT_TIME;
@@ -1075,7 +1072,7 @@ export class World {
       e.lastDamageTime = this.time;
       return;
     }
-    const boost = 1 + (owner && e.designateLeft > 0 ? owner.designateBoost : 0) + (e.pingLeft > 0 ? PING_AMP : 0) + (e.trapped ? KILL_ZONE_AMP : 0);
+    const boost = 1 + (owner && e.designateLeft > 0 ? owner.designateBoost : 0) + (e.pingLeft > 0 ? PING_AMP : 0) + (e.trapped ? KILL_ZONE_AMP : 0) + e.mistAmp;
     const dealt = damage * damageMultiplier(e, ammo) * boost;
     if (owner) owner.damageDealt += Math.min(Math.max(e.hp, 0), dealt);
     if (dealt > e.hp && e.alive) this.stats.overkill += dealt - Math.max(e.hp, 0);
@@ -1093,7 +1090,7 @@ export class World {
     if (!this.stress) this.effects.push({ kind: "reward", x1: e.x, y1: e.y, x2: reward, y2: 0 });
     if (!this.stress) this.stats.kills[e.def.type] = (this.stats.kills[e.def.type] ?? 0) + 1;
     if (e.has("splitter")) {
-      for (const offset of SPLIT_OFFSETS) this.spawnEnemy(SPLIT_CHILD, Math.max(0, e.dist + offset), e.hpMul);
+      for (const offset of SPLIT_OFFSETS) this.spawnEnemy(SPLIT_CHILD, Math.max(0, e.dist + offset), e.hpMul, e.camo);
     }
   }
 

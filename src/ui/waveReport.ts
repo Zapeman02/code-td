@@ -1,5 +1,5 @@
 import { ENEMIES } from "../data/enemies";
-import type { WaveStats } from "../sim/world";
+import { CAMO_LEAK, type WaveStats } from "../sim/world";
 import { button, el } from "./dom";
 
 const MAX_LEAK_ROWS = 4;
@@ -35,6 +35,11 @@ export class WaveReport {
         leaks.append(row);
       }
       if (s.leaks.length > MAX_LEAK_ROWS) leaks.append(el("div", "wr-more", `… ${s.leaks.length - MAX_LEAK_ROWS} more`));
+      if (s.leaks.some((l) => l.reason === CAMO_LEAK)) {
+        const hint = el("div", "wr-hint", "Camo: a Gunner with Long barrels, a Sniper with Thermal scope or a Radar can see it.");
+        hint.dataset.testid = "wr-camo-hint";
+        leaks.append(hint);
+      }
     }
     const head = el("div", "wr-head");
     const title = el("div", "wr-title-row");

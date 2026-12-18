@@ -1,4 +1,4 @@
-import { COOLING_LEVELS, CPU_LEVELS, MAX_TIER, TURRETS, tierBlock, type TurretDef } from "../data/towers";
+import { COOLING_LEVELS, CPU_LEVELS, MAX_TIER, TURRETS, tierBlock, tierLabel, type TurretDef } from "../data/towers";
 import { computeStats } from "../sim/turret";
 import { moveCost } from "../sim/world";
 import type { Snapshot, TurretState, TurretView } from "../worker/protocol";
@@ -62,11 +62,11 @@ class PathColumn {
     const next = p.tiers[owned];
     const block = tierBlock(view.tiers, path, snap.tierUnlocks[view.type]);
     if (block && block !== "Maxed") {
-      this.show(next.name.toUpperCase(), next.description, block.toUpperCase(), "locked");
+      this.show(tierLabel(path, owned, next.name), next.description, block.toUpperCase(), "locked");
       return;
     }
     const state = snap.water >= next.cost ? "afford" : "poor";
-    this.show(next.name.toUpperCase(), next.description, `${next.cost} WATER`, state);
+    this.show(tierLabel(path, owned, next.name), next.description, `${next.cost} WATER`, state);
   }
 
   private show(name: string, desc: string, foot: string, state: "afford" | "poor" | "locked" | "maxed"): void {

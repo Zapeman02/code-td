@@ -30,7 +30,10 @@ export interface TurretStats {
   /** Purifier aura: enemy speed multiplier (1 = none) and turret cooling multiplier (1 = none). */
   auraSlow: number;
   coolAura: number;
-  ventDamage: number;
+  /** Purifier: extra share of damage enemies in range take from every turret. */
+  mistAmp: number;
+  /** Heat per shot multiplier. */
+  heatMul: number;
   /** Barricade: hit points, how many on the road at once, spike damage per second, kill zone, blast when it breaks. */
   barricadeHp: number;
   barricades: number;
@@ -60,7 +63,6 @@ export const PURIFIER_KILL_BONUS = 0.25;
 export const PURIFIER_MARK_BONUS = 0.5;
 /** Seconds a purifier's mark stays on an enemy. */
 export const MARK_TIME = 4;
-export const VENT_INTERVAL = 3;
 const BARRICADE_HP = 13;
 const BARRICADES = 2;
 const PING_TIME = 3;
@@ -94,7 +96,8 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     markBonus: def.type === "purifier" ? PURIFIER_MARK_BONUS : 0,
     auraSlow: 1,
     coolAura: 1,
-    ventDamage: 0,
+    mistAmp: 0,
+    heatMul: 1,
     barricadeHp: BARRICADE_HP,
     barricades: BARRICADES,
     spikeDps: 0,
@@ -137,7 +140,8 @@ export function computeStats(def: TurretDef, tiers: Tiers): TurretStats {
     }
     if (m.auraSlow !== undefined) s.auraSlow *= m.auraSlow;
     if (m.coolAura !== undefined) s.coolAura *= m.coolAura;
-    if (m.ventDamage !== undefined) s.ventDamage += m.ventDamage;
+    if (m.mistAmpAdd !== undefined) s.mistAmp += m.mistAmpAdd;
+    if (m.heatMul !== undefined) s.heatMul *= m.heatMul;
     if (m.barricadeHpMul !== undefined) s.barricadeHp *= m.barricadeHpMul;
     if (m.barricadesAdd !== undefined) s.barricades += m.barricadesAdd;
     if (m.spikeDpsAdd !== undefined) s.spikeDps += m.spikeDpsAdd;
@@ -189,9 +193,8 @@ export class Turret {
   abilityLeft = 0;
   /** Damage dealt this wave, for the panel's DPS. */
   damageDealt = 0;
-  /** Purifier: seconds until the next income tick and steam pulse. */
+  /** Purifier: seconds until the next income tick. */
   incomeLeft = 0;
-  ventLeft = 0;
   /** Buffs from support turrets, set by the world every step. */
   coolBoost = 1;
   rangeBoost = 1;
@@ -204,7 +207,6 @@ export class Turret {
     this.totalSpent = def.cost;
     this.stats = computeStats(def, this.tiers);
     this.incomeLeft = this.stats.incomeInterval;
-    this.ventLeft = VENT_INTERVAL;
   }
 
   /** Sum of tiers on both paths (turret.level in Python). */
@@ -256,7 +258,6 @@ export class Turret {
     this.firedThisAction = false;
     this.abilityLeft = 0;
     this.incomeLeft = this.stats.incomeInterval;
-    this.ventLeft = VENT_INTERVAL;
     this.prevVisible.clear();
     this.visible.length = 0;
   }

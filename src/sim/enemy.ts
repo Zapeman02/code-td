@@ -28,6 +28,8 @@ export class Enemy {
   /** Radar ping: every turret in range sees it, cone and camo aside. */
   pingLeft = 0;
   pingSlow = 1;
+  /** Purifier scalding mist this step: extra share of damage taken. */
+  mistAmp = 0;
   /** Held by a kill-zone barricade this step: takes extra damage. */
   trapped = false;
   /** Spotter designation: linked turrets hit it harder. */
@@ -36,8 +38,8 @@ export class Enemy {
   /** Times anything hit it, shield hits included. */
   hits = 0;
   hpMul: number;
-
-  constructor(readonly id: number, readonly def: EnemyDef, dist: number, hpMul: number) {
+  /** Camo is not part of any type: a spawn group adds it. */
+  constructor(readonly id: number, readonly def: EnemyDef, dist: number, hpMul: number, readonly camo = false) {
     this.dist = dist;
     this.hpMul = hpMul;
     this.hp = this.maxHp = def.hp * hpMul;
@@ -47,6 +49,7 @@ export class Enemy {
 
   has(trait: Trait): boolean {
     if (trait === "shielded") return this.shield;
+    if (trait === "camo") return this.camo;
     return this.def.traits.includes(trait);
   }
 

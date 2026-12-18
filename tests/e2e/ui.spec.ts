@@ -23,7 +23,7 @@ test("full UI loop", async ({ page }) => {
 
   await page.getByTestId("card-gunner").click();
   await page.locator("#game").click({ position: { x: 250, y: 230 } });
-  await expect(page.getByTestId("hud-water")).toHaveText("450");
+  await expect(page.getByTestId("hud-water")).toHaveText("350");
 
   await page.locator("#game").click({ position: { x: 250, y: 230 } });
   await expect(page.getByTestId("turret-panel")).toBeVisible();

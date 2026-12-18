@@ -1,4 +1,4 @@
-import { TURRETS, type UpgradeTier } from "../data/towers";
+import { TURRETS, tierLabel, type UpgradeTier } from "../data/towers";
 import { isTurretOpen, starsAvailable, tierLock, type Progress } from "../save/progress";
 import type { TurretType } from "../shared/codes";
 import { RELEASED_TURRETS, turretChapter } from "../data/levels";
@@ -116,7 +116,7 @@ export class Workshop {
     const node = button("", `ws-${type}-${path}-${index}`, () => this.actions.unlock(type, path), `ws-node ${state}`);
     node.disabled = state !== "ready";
     const head = el("div", "ws-node-head");
-    head.append(el("span", "tier-name", `${index + 1} · ${tier.name.toUpperCase()}`));
+    head.append(el("span", "tier-name", tierLabel(path, index, tier.name)));
     const cost = el("span", "ws-cost");
     if (state === "owned") cost.textContent = "✓";
     else cost.append(el("span", "star on", "★"), document.createTextNode(String(tier.stars)));

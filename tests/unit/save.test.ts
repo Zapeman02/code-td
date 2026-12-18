@@ -149,4 +149,19 @@ describe("migrateCode", () => {
     return scan(Scan.hold, angle=90)
 `);
   });
+
+  it("rewrites has() upgrade names to Tier, following moved tiers", () => {
+    const old = `if turret.has("shotgun") and not turret.has('long_barrels'):
+    pass
+if turret.has("pressure_pump") or turret.has("steam_vent") or turret.has("unknown_thing"):
+    pass
+x = "shotgun"
+`;
+    expect(migrateCode(old)).toBe(`if turret.has(Tier.a2) and not turret.has(Tier.b2):
+    pass
+if turret.has(Tier.b3) or turret.has(Tier.b3) or turret.has("unknown_thing"):
+    pass
+x = "shotgun"
+`);
+  });
 });

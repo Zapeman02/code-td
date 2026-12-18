@@ -19,6 +19,6 @@ describe("wave threat", () => {
       return waveThreat(fp.groups, fp.hpMul);
     });
     expect(dips([...ROUNDS.map((w) => waveThreat(w)), ...freeplay])).toEqual([]);
-    expect(dips(dailyLevel("20261217").waves.map((w) => waveThreat(w)))).toEqual([]);
+    for (let day = 1; day <= 28; day++) expect(dips(dailyLevel(`202612${String(day).padStart(2, "0")}`).waves.map((w) => waveThreat(w)))).toEqual([]);
   });
 });

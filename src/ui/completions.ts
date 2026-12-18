@@ -1,7 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { API_ENTRIES, type ApiEntry } from "../data/apiDocs";
 import { TURRETS } from "../data/towers";
-import { SCAN_MODES, TRAITS, type TurretType, type UnlockKey } from "../shared/codes";
+import { SCAN_MODES, TIER_NAMES, TRAITS, type TurretType, type UnlockKey } from "../shared/codes";
 
 export interface CompletionScope {
   turretType(): TurretType | null;
@@ -37,6 +37,7 @@ const GLOBALS: Option[] = [
   { label: "Ammo", info: "Ammo types: Ammo.normal …", type: "class" },
   { label: "Scan", info: "Scan modes: Scan.spin …", type: "class" },
   { label: "Trait", info: "Enemy traits: Trait.armored …", unlock: "traits", type: "class" },
+  { label: "Tier", info: "Upgrade tiers for turret.has(): Tier.a1 … Tier.b3", type: "class" },
 ];
 const KWARGS: Record<string, Option[]> = {
   fire: [
@@ -75,13 +76,14 @@ export function createCompletions(scope: CompletionScope): (ctx: CompletionConte
   const members = (name: string): string[] => {
     if (name === "Ammo") return ammo();
     if (name === "Scan") return [...SCAN_MODES];
+    if (name === "Tier") return [...TIER_NAMES];
     return scope.unlocks().includes("traits") ? [...TRAITS] : [];
   };
   const full = (name: string, values: readonly string[]): Completion[] =>
     values.map((v) => ({ label: `${name}.${v}`, type: "enum" }));
 
   return (ctx) => {
-    const enumMember = ctx.matchBefore(/\b(Ammo|Scan|Trait)\.\w*$/);
+    const enumMember = ctx.matchBefore(/\b(Ammo|Scan|Trait|Tier)\.\w*$/);
     if (enumMember) {
       const dot = enumMember.text.indexOf(".");
       const options = members(enumMember.text.slice(0, dot)).map((label) => ({ label, type: "enum" }));

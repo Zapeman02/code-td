@@ -23,8 +23,8 @@ function place(w: World, type: TurretType, dist: number) {
   return w.getTurret(id!)!;
 }
 
-function addEnemy(w: World, dist: number, type: keyof typeof ENEMIES): Enemy {
-  const e = new Enemy(900 + w.enemies.length, ENEMIES[type], dist, 1);
+function addEnemy(w: World, dist: number, type: keyof typeof ENEMIES, camo = false): Enemy {
+  const e = new Enemy(900 + w.enemies.length, ENEMIES[type], dist, 1, camo);
   const p = w.path.pointAt(dist);
   e.x = p.x;
   e.y = p.y;
@@ -37,7 +37,7 @@ describe("radar", () => {
     const w = world();
     const g = place(w, "gunner", 300);
     w.startWave();
-    const e = addEnemy(w, 300, "camo");
+    const e = addEnemy(w, 300, "runner", true);
     w.step();
     expect(g.visible).not.toContain(e);
     place(w, "radar", 300);

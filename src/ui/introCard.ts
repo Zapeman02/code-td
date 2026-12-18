@@ -4,9 +4,18 @@ import { drawEnemy, spriteScale } from "../render/sprites";
 import { ENEMY_TYPES, type EnemyType, type UnlockKey } from "../shared/codes";
 import { button, el } from "./dom";
 
-export type Intro = { kind: "enemy"; type: EnemyType } | { kind: "unlock"; key: UnlockKey };
+export type Intro = { kind: "enemy"; type: EnemyType } | { kind: "camo" } | { kind: "unlock"; key: UnlockKey };
 
-const ART_W = 360;
+/** The key that marks an intro as seen in progress. */
+export function introKey(item: Intro): string {
+  return item.kind === "enemy" ? item.type : item.kind === "camo" ? "camo" : item.key;
+}
+
+const TAGS: Record<Intro["kind"], string> = { enemy: "NEW ENEMY", camo: "NEW TRAIT", unlock: "NEW API" };
+const CAMO_TEXT = "Any enemy can come in camo. Camo enemies are left out of enemies, so your code can't see them. A Gunner with Long barrels or a Sniper with Thermal Scope sees them, and later a Radar turret shows them to every turret near it.";
+const CAMO_ART: readonly EnemyType[] = ["runner", "basic", "armored"];
+
+const ART_W = 400;
 const ART_H = 90;
 const TYPE_MS = 28;
 
@@ -50,18 +59,18 @@ export class IntroCard {
     }
     const plate = el("div", "plate intro-plate");
     const left = this.queue.length;
-    const tag = item.kind === "enemy" ? "NEW ENEMY" : "NEW API";
-    plate.append(el("div", `intro-tag ${item.kind}`, tag));
-    if (item.kind === "enemy") this.enemy(plate, item.type);
+    plate.append(el("div", `intro-tag ${item.kind}`, TAGS[item.kind]));
+    if (item.kind === "enemy") this.enemy(plate, ENEMIES[item.type].name, ENEMIES[item.type].description, [item.type], false);
+    else if (item.kind === "camo") this.enemy(plate, "Camo", CAMO_TEXT, CAMO_ART, true);
     else this.unlock(plate, item.key);
     plate.append(button(left > 0 ? `NEXT · ${left} MORE` : "GOT IT", "intro-ok", () => this.next(), "go"));
     this.root.replaceChildren(plate);
     this.root.classList.remove("hidden");
   }
 
-  private enemy(plate: HTMLElement, type: EnemyType): void {
-    const def = ENEMIES[type];
-    plate.append(el("div", "intro-title", def.name.toUpperCase()), el("div", "intro-text", def.description));
+  /** Title, text and the enemies driving across the art strip, one after another. */
+  private enemy(plate: HTMLElement, name: string, text: string, types: readonly EnemyType[], camo: boolean): void {
+    plate.append(el("div", "intro-title", name.toUpperCase()), el("div", "intro-text", text));
     const canvas = el("canvas", "intro-art");
     const scale = spriteScale();
     canvas.width = Math.round(ART_W * scale);
@@ -71,7 +80,6 @@ export class IntroCard {
     plate.append(canvas);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const index = ENEMY_TYPES.indexOf(type);
     const start = performance.now();
     const frame = (now: number): void => {
       const t = (now - start) / 1000;
@@ -79,8 +87,11 @@ export class IntroCard {
       ctx.clearRect(0, 0, ART_W, ART_H);
       ctx.fillStyle = "#6e5434";
       ctx.fillRect(0, ART_H / 2 - 16, ART_W, 32);
-      const x = ((t * def.speed) % (ART_W + 80)) - 40;
-      drawEnemy(ctx, index, x, ART_H / 2, 0, def.radius * 1.6);
+      types.forEach((type, i) => {
+        const def = ENEMIES[type];
+        const x = ((t * def.speed + (i * (ART_W + 80)) / types.length) % (ART_W + 80)) - 40;
+        drawEnemy(ctx, ENEMY_TYPES.indexOf(type), x, ART_H / 2, 0, def.radius * 1.6, 1, camo);
+      });
       this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);

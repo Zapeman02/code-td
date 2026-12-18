@@ -168,7 +168,7 @@ function playLevel(level: LevelDef, smart: boolean): GameResult {
   let gameOverWave: number | null = null;
 
   for (let wave = 1; wave <= level.waves.length; wave++) {
-    buildPhase(world, spots, placed, order, smart && level.waves[wave - 1].some((g) => g.enemy === "camo"));
+    buildPhase(world, spots, placed, order, smart && level.waves[wave - 1].some((g) => g.camo));
     world.startWave();
     for (let i = 0; i < MAX_WAVE_SECONDS / DT && world.phase === "wave"; i++) world.step();
     rows.push({ wave, hull: world.hull, water: Math.floor(world.water), turrets: world.turrets.length });

@@ -26,9 +26,11 @@ test("clear level 1, earn stars, unlock level 2", async ({ page }) => {
   await expect(page.getByTestId("win")).toBeVisible({ timeout: 200000 });
   await expect(page.locator(".result-star.on")).not.toHaveCount(0);
   // Third clear since the last export: the win screen asks for a backup.
+  await expect(page.getByTestId("btn-backup")).toBeVisible();
+  await page.screenshot({ path: "test-results/win-backup.png" });
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("btn-backup").click()]);
   expect(download.suggestedFilename()).toMatch(/^turret-py-save-/);
-  await expect(page.getByTestId("btn-backup")).toHaveText("SAVE EXPORTED");
+  await expect(page.getByTestId("btn-backup")).toHaveText("✓ SAVE EXPORTED");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("codetd.backup") ?? "{}").clears)).toBe(0);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/campaign-win.png" });

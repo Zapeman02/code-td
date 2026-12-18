@@ -1,6 +1,7 @@
 import { LEVELS, turretChapter, type LevelDef } from "../data/levels";
 import type { LevelResult } from "../sim/world";
 import { MAX_TIER, TURRETS, hookStub, type Tiers } from "../data/towers";
+import { migrateCode } from "../shared/migrateCode";
 import { DEFAULT_CODE, TURRET_TYPES, type TurretType, type UnlockKey } from "../shared/codes";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -35,9 +36,34 @@ export function maxStars(): number {
   return LEVELS.length * 3;
 }
 
+/** Stars per level, on average, an area needs before the next one opens. */
+export const AREA_STARS_PER_LEVEL = 2;
+
+export function areaLevels(chapter: number): LevelDef[] {
+  return LEVELS.filter((l) => l.chapter === chapter);
+}
+
+/** Stars earned in an area (spending them in the workshop doesn't lower this). */
+export function areaStars(p: Progress, chapter: number): number {
+  return areaLevels(chapter).reduce((n, l) => n + starCount(p, l.id), 0);
+}
+
+export function areaStarsNeeded(chapter: number): number {
+  return areaLevels(chapter).length * AREA_STARS_PER_LEVEL;
+}
+
+/** An area opens once the one before has its boss beaten and enough stars. */
+export function isAreaOpen(p: Progress, chapter: number): boolean {
+  if (chapter <= 1) return true;
+  const prev = areaLevels(chapter - 1);
+  return isCleared(p, prev[prev.length - 1].id) && areaStars(p, chapter - 1) >= areaStarsNeeded(chapter - 1);
+}
+
 export function isLevelOpen(p: Progress, level: LevelDef): boolean {
   const i = LEVELS.indexOf(level);
-  return i <= 0 || isCleared(p, LEVELS[i - 1].id);
+  if (i <= 0) return true;
+  const prev = LEVELS[i - 1];
+  return prev.chapter === level.chapter ? isCleared(p, prev.id) : isAreaOpen(p, level.chapter);
 }
 
 export function isEndlessOpen(p: Progress): boolean {
@@ -133,7 +159,7 @@ function parse(data: unknown): Progress | null {
   const codeByType: Progress["codeByType"] = {};
   for (const type of TURRET_TYPES) {
     const code = (d.codeByType as Record<string, unknown>)[type];
-    if (typeof code === "string") codeByType[type] = code;
+    if (typeof code === "string") codeByType[type] = migrateCode(code);
   }
   const seen = d.seen.filter((k): k is string => typeof k === "string");
   const tiers: Progress["tiers"] = {};

@@ -12,7 +12,6 @@ import type {
   ValidationError,
   ValidationResult,
 } from "./brain";
-import { TURRETS } from "../data/towers";
 import { AMMO_TYPES, HOOK_IDS, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
 import type { UnlockKey } from "../shared/codes";
 
@@ -47,7 +46,7 @@ function toErrors(raw: unknown): ValidationError[] {
 
 export class PyBrain implements Brain {
   private readonly fns: Record<
-    "reset" | "set_path" | "set_tiers" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "diff_tokens" | "decide",
+    "reset" | "set_path" | "set_unlocks" | "install" | "set_budget" | "remove" | "validate" | "diff_tokens" | "decide",
     PyFn
   >;
 
@@ -59,7 +58,6 @@ export class PyBrain implements Brain {
       this.fns = {
         reset: get("reset"),
         set_path: get("set_path"),
-        set_tiers: get("set_tiers"),
         set_unlocks: get("set_unlocks"),
         install: get("install"),
         set_budget: get("set_budget"),
@@ -72,17 +70,6 @@ export class PyBrain implements Brain {
       ns.destroy();
     }
     this.fns.reset();
-    this.setTiers();
-  }
-
-  private setTiers(): void {
-    const table = Object.fromEntries(TURRET_TYPES.map((type) => [type, TURRETS[type].paths.map((p) => p.tiers.map((t) => t.id))]));
-    const proxy = this.py.toPy(table);
-    try {
-      this.fns.set_tiers(proxy);
-    } finally {
-      proxy.destroy();
-    }
   }
 
   private interrupt: Int32Array | null = null;

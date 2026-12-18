@@ -34,17 +34,31 @@ function armed(type: "gunner" | "cannon", tiers: [number, number]) {
 }
 
 describe("upgrade paths", () => {
+  it("twin feed fires faster without running hotter: each shot heats a third less", () => {
+    const firstShotHeat = (tiers: [number, number]) => {
+      const { brain, world, t } = armed("gunner", tiers);
+      brain.decideFn = () => ({ kind: "fire", target: { x: t.x + 50, y: t.y }, ammo: "normal", rate: 1 });
+      t.heat = 0;
+      for (let i = 0; i < 120 && t.heat === 0; i++) world.step();
+      return t.heat;
+    };
+    const base = firstShotHeat([0, 0]);
+    expect(base).toBeGreaterThan(0);
+    expect(firstShotHeat([1, 0])).toBeCloseTo(base * (2 / 3), 0);
+  });
+
   it("computeStats folds both paths", () => {
     const g = TURRETS.gunner;
     const s = computeStats(g, [1, 3]);
-    expect(s.cooldown).toBeCloseTo(g.cooldown * 0.8);
+    expect(s.cooldown).toBeCloseTo(g.cooldown * (2 / 3));
+    expect(s.heatMul).toBeCloseTo(2 / 3);
     expect(s.damage).toBe(g.damage + 1 + 2);
     expect(s.rangeMul).toBeCloseTo(1.2);
     expect(s.ability).toBeNull();
     const shotgun = computeStats(g, [3, 0]);
     expect(shotgun.ability?.id).toBe("shotgun");
-    expect(shotgun.pellets).toBe(8);
-    expect(shotgun.abilityCooldown).toBeCloseTo(3 * 0.6);
+    expect(shotgun.pellets).toBe(10);
+    expect(shotgun.abilityCooldown).toBeCloseTo(1.5);
   });
 
   it("allows tier 1 on both paths, then only one path goes further", () => {
@@ -143,19 +157,24 @@ describe("workshop", () => {
       .reduce((a, b) => a + b, 0);
   const chapterStars = (chapter: number) => LEVELS.filter((l) => l.chapter === chapter).length * 3;
 
-  it("chapter 1 turrets cost exactly the stars chapter 1 gives", () => {
-    expect(tierStars(1)).toBe(chapterStars(1));
+  const lastChapter = Math.max(...LEVELS.map((l) => l.chapter));
+  const upTo = (f: (chapter: number) => number, chapter: number) => Array.from({ length: chapter }, (_, i) => f(i + 1)).reduce((a, b) => a + b, 0);
+
+  it("every later chapter hands out one turret", () => {
+    for (let chapter = 2; chapter <= lastChapter; chapter++) expect(TURRET_TYPES.filter((t) => turretChapter(t) === chapter)).toHaveLength(1);
   });
 
-  it("every later chapter hands out one turret and pays for it with stars to spare", () => {
-    for (let chapter = 2; chapter <= Math.max(...LEVELS.map((l) => l.chapter)); chapter++) {
-      expect(TURRET_TYPES.filter((t) => turretChapter(t) === chapter)).toHaveLength(1);
-      expect(chapterStars(chapter)).toBeGreaterThan(tierStars(chapter));
-    }
+  it("always leaves something to buy, and everything is affordable by the end", () => {
+    for (let chapter = 1; chapter < lastChapter; chapter++) expect(upTo(tierStars, chapter)).toBeGreaterThanOrEqual(upTo(chapterStars, chapter));
+    expect(upTo(tierStars, lastChapter)).toBeLessThanOrEqual(upTo(chapterStars, lastChapter));
+  });
+
+  it("prices tiers 1, 2 and 3 stars", () => {
+    for (const t of TURRET_TYPES) for (const path of TURRETS[t].paths) expect(path.tiers.map((x) => x.stars)).toEqual([1, 2, 3]);
   });
 
   it("keeps chapter 2 turrets locked in the workshop", () => {
-    expect(tierLock(withStars(3), "missile", 0, 0)).toBe("Unlocks in area 2");
+    expect(tierLock(withStars(3), "barricade", 0, 0)).toBe("Unlocks in area 2");
   });
 
   it("spends stars tier by tier", () => {
@@ -164,9 +183,10 @@ describe("workshop", () => {
     p = unlockTier(p, "gunner", 0);
     expect(tierUnlocks(p).gunner).toEqual([1, 0]);
     expect(starsAvailable(p)).toBe(2);
-    p = unlockTier(unlockTier(p, "gunner", 0), "cannon", 0);
+    p = unlockTier(p, "gunner", 0);
+    expect(tierUnlocks(p).gunner).toEqual([2, 0]);
     expect(starsAvailable(p)).toBe(0);
-    expect(tierLock(p, "gunner", 0, 2)).toBe("Needs 1★");
+    expect(tierLock(p, "gunner", 0, 2)).toBe("Needs 3★");
     expect(unlockTier(p, "gunner", 0)).toBe(p);
   });
 
@@ -183,26 +203,36 @@ describe("workshop", () => {
   });
 });
 
-describe("thermal scope", () => {
-  it("lets a sniper see camo without Radar", () => {
+describe("camo sight upgrades", () => {
+  /** Upgrades path B `tiers` times and reports whether the turret saw a camo enemy before and after the last tier. */
+  function seesCamo(type: "sniper" | "gunner", tiers: number): [boolean, boolean] {
     const brain = new FakeBrain();
     brain.decideFn = () => ({ kind: "wait", seconds: 5 });
     const world = new World(brain);
     world.water = 10000;
     const p = world.path.pointAt(300);
-    const id = world.placeTurret("sniper", p.x, p.y + 60).turretId ?? world.placeTurret("sniper", p.x, p.y - 60).turretId!;
+    const id = world.placeTurret(type, p.x, p.y + 60).turretId ?? world.placeTurret(type, p.x, p.y - 60).turretId!;
     const t = world.getTurret(id)!;
     t.width = 360;
-    const camo = new Enemy(999, ENEMIES.camo, 300, 1);
+    const camo = new Enemy(999, ENEMIES.runner, 300, 1, true);
     camo.x = p.x;
     camo.y = p.y;
     world.enemies.push(camo);
     world.startWave();
+    for (let i = 0; i < tiers - 1; i++) expect(world.upgradeTurret(id, 1).ok).toBe(true);
     world.step();
-    expect(t.visible).not.toContain(camo);
+    const before = t.visible.includes(camo);
     expect(world.upgradeTurret(id, 1).ok).toBe(true);
     world.step();
-    expect(t.visible).toContain(camo);
+    return [before, t.visible.includes(camo)];
+  }
+
+  it("lets a sniper see camo with Thermal scope (path B tier 1)", () => {
+    expect(seesCamo("sniper", 1)).toEqual([false, true]);
+  });
+
+  it("lets a gunner see camo with Long barrels (path B tier 2)", () => {
+    expect(seesCamo("gunner", 2)).toEqual([false, true]);
   });
 });
 

@@ -100,7 +100,8 @@ function buildSnapshot(w: World, simMs: number): FromWorker {
       (e.has("camo") && !e.revealed && e.pingLeft <= 0 ? ENEMY_FLAG.camo : 0) |
       (e.markLeft > 0 ? ENEMY_FLAG.marked : 0) |
       (e.pingLeft > 0 ? ENEMY_FLAG.pinged : 0) |
-      (e.designateLeft > 0 ? ENEMY_FLAG.designated : 0);
+      (e.designateLeft > 0 ? ENEMY_FLAG.designated : 0) |
+      (e.camo ? ENEMY_FLAG.camoSkin : 0);
     enemies[o++] = e.def.radius;
   }
 

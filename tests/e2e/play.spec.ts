@@ -13,12 +13,12 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
   await canvas.click({ position: { x: 250, y: 230 } });
   await page.getByTestId("card-gunner").click();
   await canvas.click({ position: { x: 380, y: 400 } });
-  await expect(page.getByTestId("hud-water")).toHaveText("250");
+  await expect(page.getByTestId("hud-water")).toHaveText("150");
 
   // Later turrets show a padlock with the chapter that hands them out.
   await page.getByTestId("shop-next").click();
-  await expect(page.getByTestId("card-lock-missile")).toBeVisible();
-  await expect(page.getByTestId("card-lock-missile")).toHaveText("AREA 2");
+  await expect(page.getByTestId("card-lock-barricade")).toBeVisible();
+  await expect(page.getByTestId("card-lock-barricade")).toHaveText("AREA 2");
   await page.screenshot({ path: "test-results/shop-locks.png" });
   await page.getByTestId("shop-prev").click();
   await expect(page.getByTestId("card-lock-gunner")).toBeHidden();
@@ -32,13 +32,13 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
   await expect(page.getByTestId("menu")).not.toHaveClass(/solid/);
   await expect(page.getByTestId("btn-continue")).toContainText("FIRST LIGHT · WAVE 1");
   await page.waitForTimeout(4000);
-  await expect(page.getByTestId("hud-water")).toHaveText("250");
+  await expect(page.getByTestId("hud-water")).toHaveText("150");
   await page.getByTestId("btn-continue").click();
   await expect(page.getByTestId("menu")).toBeHidden();
-  await expect(page.getByTestId("hud-wave")).toContainText("WAVE 01 / 05 · INCOMING");
+  await expect(page.getByTestId("hud-wave")).toContainText("WAVE 01 / 06 · INCOMING");
   await expect
     .poll(async () => Number(await page.getByTestId("hud-water").textContent()), { timeout: 60000 })
-    .toBeGreaterThan(250 + 101);
+    .toBeGreaterThan(150 + 101);
 
   await page.screenshot({ path: "test-results/phase3.png" });
 });

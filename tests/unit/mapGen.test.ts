@@ -53,6 +53,12 @@ describe("daily challenge", () => {
     expect(dailyKey(new Date(2026, 11, 7))).toBe("20261207");
   });
 
+  it("draws new waves every day, the same ones all day", () => {
+    const days = ["20261217", "20261218", "20261219", "20270101"].map((k) => JSON.stringify(dailyLevel(k).waves));
+    expect(new Set(days).size).toBe(days.length);
+    expect(dailyLevel("20261217").waves).toEqual(dailyLevel("20261217").waves);
+  });
+
   it("plays on its generated map, and pools block building", () => {
     const level = dailyLevel("20261217");
     const world = new World(new FakeBrain(), level);

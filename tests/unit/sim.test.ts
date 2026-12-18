@@ -6,7 +6,7 @@ import { ENEMIES, REGEN_DELAY } from "../../src/data/enemies";
 import { MAPS } from "../../src/data/maps";
 import { FREEPLAY } from "../../src/data/rounds";
 import { COOLING_LEVELS, CPU_LEVELS, DEFAULT_WIDTH, MAX_HEAT, MAX_RANGE_MUL, TURRETS } from "../../src/data/towers";
-import { ENDLESS } from "../../src/data/levels";
+import { ENDLESS, LEVELS, introducesCamo } from "../../src/data/levels";
 import { DEFAULT_CODE } from "../../src/shared/codes";
 import { DT } from "../../src/sim/constants";
 import { damageMultiplier } from "../../src/sim/damage";
@@ -181,11 +181,64 @@ describe("vision", () => {
     ahead.x = 380;
     ahead.y = 300;
     expect(t.canSee(ahead, false)).toBe(true);
-    const camo = new Enemy(3, ENEMIES.camo, 0, 1);
+    const camo = new Enemy(3, ENEMIES.runner, 0, 1, true);
     camo.x = 380;
     camo.y = 300;
     expect(t.canSee(camo, false)).toBe(false);
     expect(t.canSee(camo, true)).toBe(true);
+  });
+});
+
+describe("camo trait", () => {
+  it("can be added to any enemy type on top of its own traits", () => {
+    const e = new Enemy(1, ENEMIES.armored, 0, 1, true);
+    expect(e.has("camo")).toBe(true);
+    expect(e.has("armored")).toBe(true);
+    expect(new Enemy(2, ENEMIES.armored, 0, 1).has("camo")).toBe(false);
+    expect(new Enemy(3, ENEMIES.runner, 0, 1).has("camo")).toBe(false);
+  });
+
+  it("hides a camo armored enemy from a turret without camo sight", () => {
+    const t = new Turret(1, TURRETS.gunner, 300, 300);
+    const e = new Enemy(1, ENEMIES.armored, 0, 1, true);
+    e.x = 380;
+    e.y = 300;
+    expect(t.canSee(e, false)).toBe(false);
+    expect(t.canSee(e, true)).toBe(true);
+  });
+
+  it("passes camo on to a splitter's children", () => {
+    const { world } = setup();
+    startEmptyWave(world);
+    const e = new Enemy(900, ENEMIES.splitter, 100, 1, true);
+    world.enemies.push(e);
+    (world as unknown as { hitEnemy(e: Enemy, d: number, a: string, f: number, s: number): void }).hitEnemy(e, 100, "normal", 1, 0);
+    const kids = world.enemies.filter((x) => x !== e);
+    expect(kids).toHaveLength(3);
+    expect(kids.every((k) => k.has("camo"))).toBe(true);
+  });
+
+  it("is spawned from a camo group", () => {
+    const s = new WaveSpawner([{ enemy: "regen", count: 1, interval: 1, delay: 0, camo: true }], 1);
+    expect(s.update(DT)).toEqual([expect.objectContaining({ enemy: "regen", camo: true })]);
+  });
+
+  it("only goes on other types than the Dust runner once the Radar arrives (area 5)", () => {
+    const camoTypes = (chapter: number) => new Set(LEVELS.filter((l) => l.chapter === chapter).flatMap((l) => l.waves.flat()).filter((g) => g.camo).map((g) => g.enemy));
+    for (const chapter of [1, 2, 3, 4]) expect([...camoTypes(chapter)].every((t) => t === "runner")).toBe(true);
+    expect([...camoTypes(5), ...camoTypes(6)].some((t) => t !== "runner")).toBe(true);
+  });
+
+  it("introduces camo on exactly one level: the first with camo", () => {
+    const intro = LEVELS.filter(introducesCamo);
+    expect(intro).toHaveLength(1);
+    const first = LEVELS.find((l) => l.waves.some((w) => w.some((g) => g.camo)));
+    expect(intro[0]).toBe(first);
+  });
+
+  it("sends some Dust runners without camo", () => {
+    const runners = LEVELS.flatMap((l) => l.waves.flat()).filter((g) => g.enemy === "runner");
+    expect(runners.some((g) => !g.camo)).toBe(true);
   });
 });
 
@@ -408,6 +461,14 @@ describe("spawner", () => {
 });
 
 describe("freeplay", () => {
+  it("mixes camo over many types, and not on every Dust runner", () => {
+    const groups = Array.from({ length: 60 }, (_, i) => freeplayWave(31 + i).groups).flat();
+    const camoTypes = new Set(groups.filter((g) => g.camo).map((g) => g.enemy));
+    expect(camoTypes.size).toBeGreaterThan(2);
+    expect(groups.some((g) => g.enemy === "runner" && !g.camo)).toBe(true);
+    expect(groups.some((g) => g.enemy === "boss" && g.camo)).toBe(false);
+  });
+
   it("is deterministic with bosses", () => {
     expect(freeplayWave(31)).toEqual(freeplayWave(31));
     expect(freeplayWave(31).hpMul).toBeCloseTo(FREEPLAY.startHpMul * FREEPLAY.hpGrowth);

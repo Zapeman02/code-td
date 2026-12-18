@@ -191,19 +191,21 @@ export class Overlays {
       button("RETRY", "btn-retry-level", () => this.actions.retry(), "btn"),
       button("WORLD MAP", "btn-map", () => this.actions.worldMap(), hasNext ? "btn" : "go"),
     );
-    this.win.replaceChildren(el("div", "result-title win", "LEVEL CLEARED"), el("div", "result-level", level.name.toUpperCase()), stars, stats, row);
+    this.win.replaceChildren(el("div", "result-title win", "LEVEL CLEARED"), el("div", "result-level", level.name.toUpperCase()), stars, stats);
     if (remindBackup) this.win.append(this.backupReminder());
+    this.win.append(row);
     this.win.classList.remove("hidden");
   }
 
   private backupReminder(): HTMLElement {
     const box = el("div", "backup-remind");
-    const text = el("span", undefined, "BROWSERS CAN WIPE YOUR PROGRESS. BACK IT UP.");
-    const save = button("BACKUP SAVE", "btn-backup", () => {
+    const text = el("div", "backup-remind-text");
+    text.append(el("div", "backup-remind-title", "⚠ BACK UP YOUR SAVE"), el("div", undefined, "Browsers can wipe your progress. Export it to a file."));
+    const save = button("EXPORT SAVE", "btn-backup", () => {
       this.actions.exportSave();
       save.disabled = true;
-      save.textContent = "SAVE EXPORTED";
-    }, "btn small");
+      save.textContent = "✓ SAVE EXPORTED";
+    }, "btn primary");
     box.append(text, save);
     return box;
   }

@@ -6,6 +6,9 @@ import {
   emptyProgress,
   isEndlessOpen,
   isLevelOpen,
+  isAreaOpen,
+  areaStars,
+  areaStarsNeeded,
   recordCode,
   recordResult,
   totalStars,
@@ -36,6 +39,27 @@ describe("progress", () => {
     expect(isLevelOpen(p, LEVELS[1])).toBe(true);
     expect(isEndlessOpen(p)).toBe(true);
     expect(totalStars(p)).toBe(2);
+  });
+
+  it("opens the next area once its boss is beaten with 2 stars per level", () => {
+    const area1 = LEVELS.filter((l) => l.chapter === 1);
+    const area2First = LEVELS.find((l) => l.chapter === 2)!;
+    let p = emptyProgress();
+    for (const l of area1) p = recordResult(p, result(l.id, [true, false, false]));
+    expect(isLevelOpen(p, area2First)).toBe(false);
+    for (const l of area1.slice(0, -1)) p = recordResult(p, result(l.id, [true, true, false]));
+    expect(areaStars(p, 1)).toBe(area1.length * 2 - 1);
+    expect(isLevelOpen(p, area2First)).toBe(false);
+    p = recordResult(p, result(area1[0].id, [true, true, true]));
+    expect(isLevelOpen(p, area2First)).toBe(true);
+  });
+
+  it("keeps an area shut without its boss, however many stars", () => {
+    const area1 = LEVELS.filter((l) => l.chapter === 1);
+    let p = emptyProgress();
+    for (const l of area1.slice(0, -1)) p = recordResult(p, result(l.id, [true, true, true]));
+    expect(areaStars(p, 1)).toBeGreaterThanOrEqual(areaStarsNeeded(1));
+    expect(isAreaOpen(p, 2)).toBe(false);
   });
 
   it("keeps the best stars per goal", () => {

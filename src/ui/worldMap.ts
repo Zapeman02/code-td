@@ -1,9 +1,9 @@
 import { ENEMIES } from "../data/enemies";
-import { AREAS, LEVELS, dailyLevel, levelMap, newEnemies, type LevelDef } from "../data/levels";
+import { AREAS, LEVELS, dailyLevel, introducesCamo, levelMap, newEnemies, type LevelDef } from "../data/levels";
 import type { MapDef } from "../data/maps";
 import { UNLOCKS } from "../data/unlocks";
 import { renderBackground } from "../render/background";
-import { isCleared, isEndlessOpen, isLevelOpen, maxStars, starsAvailable, totalStars, type Progress } from "../save/progress";
+import { areaStars, areaStarsNeeded, isAreaOpen, isCleared, isEndlessOpen, isLevelOpen, maxStars, starsAvailable, totalStars, type Progress } from "../save/progress";
 import { button, el } from "./dom";
 import { padlockIcon, svg } from "./svg";
 
@@ -126,18 +126,23 @@ export class WorldMap {
     this.root.classList.add("hidden");
   }
 
-  /** Next area opens once every level of this one is cleared. */
+  /** Next area opens once this one's boss is beaten and it has enough stars. */
   private renderAreaArrows(): void {
     const p = this.progress;
     if (!p) return;
     const next = this.chapter + 1;
     const exists = next <= AREAS.length;
-    const done = this.levels().every((l) => isCleared(p, l.id));
+    const done = isAreaOpen(p, next);
+    const levels = this.levels();
+    const boss = levels[levels.length - 1];
     this.nextArea.classList.toggle("hidden", !exists);
     this.nextArea.classList.toggle("locked", !done);
     this.nextArea.disabled = !done;
-    this.nextArea.title = done ? `Go to area ${next}` : `Clear every level to unlock area ${next}`;
-    this.nextArea.replaceChildren(done ? el("span", "area-arrow-icon", "▶") : padlockIcon(22), el("span", "area-arrow-label", `AREA ${next}`));
+    this.nextArea.title = done
+      ? `Go to area ${next}`
+      : `Beat ${boss.name} and earn ${areaStarsNeeded(this.chapter)}★ here (${areaStars(p, this.chapter)}/${areaStarsNeeded(this.chapter)}) to unlock area ${next}`;
+    const label = done ? `AREA ${next}` : `AREA ${next} · ${areaStars(p, this.chapter)}/${areaStarsNeeded(this.chapter)}★`;
+    this.nextArea.replaceChildren(done ? el("span", "area-arrow-icon", "▶") : padlockIcon(22), el("span", "area-arrow-label", label));
     this.prevArea.classList.toggle("hidden", this.chapter === 1);
     this.prevArea.replaceChildren(el("span", "area-arrow-icon", "◀"), el("span", "area-arrow-label", `AREA ${this.chapter - 1}`));
   }
@@ -197,9 +202,11 @@ export class WorldMap {
     const fresh = el("div", "level-new");
     const enemies = newEnemies(level);
     const unlocks = UNLOCKS.filter((u) => level.introduces.includes(u.key));
-    if (enemies.length + unlocks.length > 0) {
+    const camo = introducesCamo(level);
+    if (enemies.length + unlocks.length > 0 || camo) {
       fresh.append(el("div", "card-label", "NEW HERE"));
       for (const e of enemies) fresh.append(el("div", "new-item enemy", ENEMIES[e].name.toUpperCase()));
+      if (camo) fresh.append(el("div", "new-item enemy", "CAMO · ANY ENEMY CAN HAVE IT"));
       for (const u of unlocks) {
         const api = [...u.attributes, ...u.functions.map((f) => `${f}()`), ...u.fireKeywords.map((k) => `${k}=`)].join(", ");
         fresh.append(el("div", "new-item api", `${u.name.toUpperCase()} · ${api || u.description}`));

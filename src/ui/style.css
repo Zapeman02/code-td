@@ -390,6 +390,7 @@ button:disabled { cursor: default; }
 .intro-plate { width: 440px; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 20px; animation: toast-in var(--fast) ease-out; box-shadow: inset 0 1px 0 #5a4c3f, 0 16px 40px #000c; }
 .intro-tag { align-self: flex-start; font-size: 12px; letter-spacing: 4px; padding: 2px 10px; color: #1a0d06; background: var(--rust-l); }
 .intro-tag.unlock { background: var(--amber); }
+.intro-tag.camo { background: #8a9a5a; }
 .intro-title { font-size: 32px; letter-spacing: 6px; color: var(--sand); line-height: 1; }
 .intro-text { font-size: 17px; letter-spacing: 1px; color: var(--bone); }
 .intro-art { display: block; border: 1px solid #0a0807; background: #c49c62; }
@@ -441,6 +442,7 @@ button:disabled { cursor: default; }
 @keyframes banner-in { 0% { opacity: 0; transform: scaleY(0.2); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---- wave report ---- */
+.wr-hint { margin-top: 4px; padding: 4px 6px; border-left: 3px solid #8a9a5a; font-size: 12px; letter-spacing: 1px; color: #c9d4a0; }
 .wave-report { position: absolute; left: 14px; top: 14px; width: 260px; display: flex; flex-direction: column; gap: 3px; z-index: 4; animation: toast-in var(--fast) ease-out; }
 .wr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .wr-title { font-size: 15px; letter-spacing: 4px; color: var(--sand); }
@@ -518,7 +520,11 @@ button:disabled { cursor: default; }
 .settings-save { display: flex; gap: 8px; }
 .settings-note { font-size: 13px; letter-spacing: 1px; color: #a8987f; }
 .overlay.menu.solid { background: #0d0b09; padding-right: 0; }
-.backup-remind { display: flex; align-items: center; gap: 12px; font-size: 14px; letter-spacing: 2px; color: var(--amber); }
+.backup-remind { width: 744px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 12px 16px; border: 2px solid var(--amber); background: #2a1f12; box-shadow: 0 0 14px #ffb54733; font-size: 14px; letter-spacing: 1px; color: var(--bone); animation: backup-pulse 2s ease-in-out 3; }
+.backup-remind-text { flex: 1; }
+.backup-remind-title { font-size: 18px; letter-spacing: 3px; color: var(--amber); white-space: nowrap; }
+.backup-remind .btn { flex: none; width: 240px; font-size: 16px; padding: 10px 14px; }
+@keyframes backup-pulse { 50% { box-shadow: 0 0 22px #ffb54788; } }
 .overlay.storage-warning { z-index: 56; }
 .overlay.welcome { z-index: 56; background: #0d0b09; }
 .welcome-load { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 2px; color: #8a7a66; margin-top: 4px; }

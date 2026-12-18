@@ -299,7 +299,7 @@ const HEAD_DRAW: Record<TurretType, HeadDraw> = {
     if (b >= 3) box(ctx, 22, -h / 2 - 2, 4, h + 4, "#e0643a", "#16110d", 1);
     box(ctx, -8, -5, 10, 10, "#3a3530", "#0e0b09");
   },
-  // A: Fine mesh → Reverse osmosis → Distillery. B: Wet ground → Coolant line → Steam vent.
+  // A: Fine mesh → Reverse osmosis → Distillery. B: Wet ground → Coolant line → Scalding mist.
   purifier: (ctx, a, b) => {
     if (b >= 1) for (const [x, y] of [[-18, -14], [-20, 10], [-10, 18]]) dot(ctx, x, y, 3, "#7fc4d8");
     if (b >= 2) for (const y of [-15, 11]) box(ctx, -22, y, 18, 4, "#8a7a68", "#16110d", 1);
@@ -328,7 +328,7 @@ const HEAD_DRAW: Record<TurretType, HeadDraw> = {
     }
     if (b >= 3) box(ctx, -4, 10, 8, 10, "#5a4c3f", "#16110d", 1);
   },
-  // A: Spike mat → Razor wire → Kill zone. B: Booby trap → Reinforced → Claymore.
+  // A: Spike mat → Razor wire → Kill zone. B: Booby trap → Extra charge → Claymore.
   barricade: (ctx, a, b) => {
     box(ctx, 0, -4, 26, 8, "#2a2420", "#0e0b09", 1.5);
     const w = b >= 2 ? 26 : 20;
@@ -522,6 +522,25 @@ function drawDamage(ctx: CanvasRenderingContext2D, half: number, stage: number, 
   }
   ctx.restore();
 }
+const CAMO_COLORS = ["rgba(92,98,62,0.75)", "rgba(164,142,98,0.7)", "rgba(48,44,32,0.7)"] as const;
+const CAMO_BLOTCHES = 14;
+
+/** Camo blotches painted only onto the body (source-atop). */
+function drawCamo(ctx: CanvasRenderingContext2D, half: number, seed: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  for (let i = 0; i < CAMO_BLOTCHES; i++) {
+    ctx.fillStyle = CAMO_COLORS[i % CAMO_COLORS.length];
+    const x = (noise(seed + i * 3) * 2 - 1) * half;
+    const y = (noise(seed + i * 3 + 1) * 2 - 1) * half * 0.6;
+    const r = half * (0.12 + noise(seed + i * 3 + 2) * 0.18);
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 1.4, r, noise(seed + i) * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 let shadowSprite: HTMLCanvasElement | null = null;
 
 function turretSprite(type: TurretType, tiers: Tiers = [0, 0]): TurretSprite {
@@ -534,14 +553,15 @@ function turretSprite(type: TurretType, tiers: Tiers = [0, 0]): TurretSprite {
   return s;
 }
 
-function enemySprite(index: number, stage = 0): HTMLCanvasElement {
-  const key = index * (DAMAGE_STAGES.length + 1) + stage;
+function enemySprite(index: number, stage = 0, camo = false): HTMLCanvasElement {
+  const key = (index * (DAMAGE_STAGES.length + 1) + stage) * 2 + (camo ? 1 : 0);
   let s = enemySprites[key];
   if (!s) {
     const draw = ENEMY_DRAW[index] ?? ENEMY_DRAW[0];
     const half = ENEMY_BODY_HALF_LENGTH[index] ?? ENEMY_BODY_HALF_LENGTH[0];
     s = makeSprite(ENEMY_SPRITE_SIZE, (ctx) => {
       draw(ctx);
+      if (camo) drawCamo(ctx, half, index * 31 + 7);
       if (stage > 0) drawDamage(ctx, half, stage, index * 17 + 3);
     });
     enemySprites[key] = s;
@@ -562,7 +582,12 @@ function getShadow(): HTMLCanvasElement {
 
 export function warmSprites(): void {
   for (const t of TURRET_TYPES) turretSprite(t);
-  for (let i = 0; i < ENEMY_DRAW.length; i++) for (let stage = 0; stage <= DAMAGE_STAGES.length; stage++) enemySprite(i, stage);
+  for (let i = 0; i < ENEMY_DRAW.length; i++) {
+    for (let stage = 0; stage <= DAMAGE_STAGES.length; stage++) {
+      enemySprite(i, stage);
+      enemySprite(i, stage, true);
+    }
+  }
   getShadow();
 }
 
@@ -609,7 +634,7 @@ export function drawTurret(ctx: CanvasRenderingContext2D, view: TurretView): voi
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: number, y: number, heading: number, radius: number, hp = 1): void {
+export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: number, y: number, heading: number, radius: number, hp = 1, camo = false): void {
   const sh = radius * 3.2;
   ctx.drawImage(getShadow(), x - sh / 2 + 2, y - sh / 2 + 3, sh, sh);
   const a = (heading * Math.PI) / 180;
@@ -618,7 +643,7 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, typeIndex: number, x: n
   ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
   const size = ENEMY_SPRITE_SIZE * ((radius * ENEMY_HALF_LENGTH_PER_RADIUS) / (ENEMY_BODY_HALF_LENGTH[typeIndex] ?? ENEMY_BODY_HALF_LENGTH[0]));
   const stage = damageStage(hp);
-  ctx.drawImage(enemySprite(typeIndex, stage), -size / 2, -size / 2, size, size);
+  ctx.drawImage(enemySprite(typeIndex, stage, camo), -size / 2, -size / 2, size, size);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (stage === 2 && Math.random() < SPARK_CHANCE) {
     ctx.fillStyle = Math.random() < 0.5 ? "#ffe2a8" : "#ffb547";

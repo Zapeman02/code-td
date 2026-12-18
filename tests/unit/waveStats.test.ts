@@ -4,7 +4,7 @@ import { practiceLevel } from "../../src/data/levels";
 import type { EnemyType, TurretType } from "../../src/shared/codes";
 import { World, type WaveStats } from "../../src/sim/world";
 
-function playWave(enemies: { type: EnemyType; count: number }[], turret?: TurretType): WaveStats {
+function playWave(enemies: { type: EnemyType; count: number; camo?: boolean }[], turret?: TurretType): WaveStats {
   const world = new World(new FakeBrain(), practiceLevel(enemies));
   world.water = 100000;
   if (turret) {
@@ -22,9 +22,9 @@ function playWave(enemies: { type: EnemyType; count: number }[], turret?: Turret
 
 describe("wave stats", () => {
   it("explains why enemies leaked", () => {
-    const stats = playWave([{ type: "camo", count: 1 }, { type: "basic", count: 1 }]);
+    const stats = playWave([{ type: "runner", count: 1, camo: true }, { type: "basic", count: 1 }]);
     expect(stats.leaks.map((l) => [l.type, l.reason])).toEqual([
-      ["camo", "Camo: no turret could see it"],
+      ["runner", "Camo: no turret could see it"],
       ["basic", "Never hit"],
     ]);
   });

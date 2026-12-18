@@ -2,7 +2,7 @@ import { Music } from "../audio/music";
 import { Sfx, type SoundName } from "../audio/sfx";
 import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
-import { ENDLESS, LEVELS, dailyLevel, turretChapter, levelById, levelMap, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
+import { ENDLESS, LEVELS, dailyLevel, turretChapter, introducesCamo, levelById, levelMap, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
 import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
@@ -23,7 +23,7 @@ import { DebugOverlay } from "./debugOverlay";
 import { button, el } from "./dom";
 import { HotkeyHelp } from "./hotkeyHelp";
 import { Hud } from "./hud";
-import { IntroCard, type Intro } from "./introCard";
+import { IntroCard, introKey, type Intro } from "./introCard";
 import { LogStore } from "./logStore";
 import { Overlays } from "./overlays";
 import { PracticeDebugger } from "./practiceDebugger";
@@ -476,11 +476,12 @@ export class App {
   private showIntros(level: LevelDef): void {
     const items: Intro[] = [
       ...newEnemies(level).filter((t) => t !== "basic").map((type): Intro => ({ kind: "enemy", type })),
+      ...(introducesCamo(level) ? [{ kind: "camo" } as const] : []),
       ...level.introduces.map((key): Intro => ({ kind: "unlock", key })),
-    ].filter((i) => !this.progress.seen.includes(i.kind === "enemy" ? i.type : i.key));
+    ].filter((i) => !this.progress.seen.includes(introKey(i)));
     if (items.length === 0) return;
     this.intro.show(items, () => {
-      this.progress = markSeen(this.progress, items.map((i) => (i.kind === "enemy" ? i.type : i.key)));
+      this.progress = markSeen(this.progress, items.map(introKey));
       this.progressStore.write(this.progress);
     });
   }

@@ -230,10 +230,15 @@ describe("PyBrain", () => {
     });
 
     it("turret.has() reflects bought tiers", () => {
-      const src = 'def action(turret, enemies):\n    print(turret.has("twin_feed"), turret.has("shotgun"), turret.has("heavy_rounds"), turret.level)\n    return wait(1)\n';
+      const src = "def action(turret, enemies):\n    print(turret.has(Tier.a1), turret.has(Tier.a2), turret.has(Tier.b1), turret.has(Tier.b2), turret.level)\n    return wait(1)\n";
       expect(brain.install(1, src, 1000)).toEqual([]);
       const { logs } = brain.decide([{ ...request(1), tiers: [1, 1] }]);
-      expect(logs[0].text).toBe("True False True 2");
+      expect(logs[0].text).toBe("True False True False 2");
+    });
+
+    it("turret.has() takes a Tier, not an upgrade name", () => {
+      const msg = brain.validate('def action(turret, enemies):\n    if turret.has("shotgun"):\n        return wait(1)\n    return wait(1)\n').errors[0]?.message;
+      expect(msg).toContain("Tier.a1");
     });
 
     it("validates hook signatures and doesn't count hooks as code", () => {

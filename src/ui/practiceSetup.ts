@@ -22,6 +22,11 @@ export class PracticeSetup {
   private type: TurretType = "gunner";
   private tiers: [number, number] = [0, 0];
   private readonly counts = new Map<EnemyType, number>(ENEMY_TYPES.map((t) => [t, t === "basic" ? 5 : 0]));
+  private camo = false;
+  private readonly camoBtn = button("CAMO: OFF", "practice-camo", () => {
+    this.camo = !this.camo;
+    this.render();
+  }, "btn small");
 
   constructor(stage: HTMLElement, private readonly actions: PracticeSetupActions) {
     this.root.dataset.testid = "practice-setup";
@@ -41,6 +46,7 @@ export class PracticeSetup {
       this.paths,
       el("div", "card-label", "ENEMIES"),
       this.enemyGrid,
+      this.camoBtn,
       this.startBtn,
     );
     this.root.append(head, body);
@@ -64,7 +70,7 @@ export class PracticeSetup {
     return {
       turretType: this.type,
       tiers: [this.tiers[0], this.tiers[1]],
-      enemies: ENEMY_TYPES.map((type) => ({ type, count: this.counts.get(type) ?? 0 })).filter((e) => e.count > 0),
+      enemies: ENEMY_TYPES.map((type) => ({ type, count: this.counts.get(type) ?? 0, camo: this.camo })).filter((e) => e.count > 0),
     };
   }
 
@@ -122,6 +128,8 @@ export class PracticeSetup {
       }),
     );
 
+    setText(this.camoBtn, this.camo ? "CAMO: ON · EVERY ENEMY" : "CAMO: OFF");
+    this.camoBtn.classList.toggle("on", this.camo);
     const total = [...this.counts.values()].reduce((a, b) => a + b, 0);
     setDisabled(this.startBtn, total === 0);
     setText(this.startBtn, total === 0 ? "ADD SOME ENEMIES" : "START PRACTICE");

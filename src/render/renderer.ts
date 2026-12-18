@@ -370,7 +370,7 @@ export class Renderer {
       if (type === BOSS && hp > bossHp) bossHp = hp;
       const camo = (flags & ENEMY_FLAG.camo) !== 0;
       if (camo) ctx.globalAlpha = 0.45;
-      drawEnemy(ctx, type, x, y, heading, radius, hp);
+      drawEnemy(ctx, type, x, y, heading, radius, hp, (flags & ENEMY_FLAG.camoSkin) !== 0);
       if ((flags & ENEMY_FLAG.frozen) !== 0) {
         ctx.fillStyle = "rgba(150,210,255,0.45)";
         ctx.beginPath();

@@ -14,7 +14,8 @@ HOOK_NAMES = {h: "guide" if h == "guide" else f"on_{h}" for h in HOOKS}
 HOOK_FUNCS = set(HOOK_NAMES.values())
 # Upgrade-ability hooks: they come with bought tiers, so they don't count toward the line star.
 ABILITY_FUNCS = HOOK_FUNCS - {"guide"}
-ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS)}
+ENUMS = {"Ammo": tuple(AMMO_CODES), "Scan": tuple(SCAN_CODES), "Trait": tuple(n for _, n in TRAIT_BITS),
+         "Tier": ("a1", "a2", "a3", "b1", "b2", "b3")}
 ATTR_UNLOCK = {"hp": "health", "max_hp": "health", "traits": "traits", "progress": "tracking",
                "speed": "tracking", "max_speed": "tracking", "distance": "tracking", "heat": "thermal", "cooling": "thermal", "memory": "memory"}
 FUNC_UNLOCK = {"predict": "predictor"}
@@ -112,7 +113,6 @@ class SizeLimit(Exception):
 UNLOCKS: set[str] = set()
 PATH: list[tuple[float, float, float]] = []
 SLOTS: dict[int, "Slot"] = {}
-TIER_IDS: dict[str, list[list[str]]] = {}
 _ops = [0, 0]
 _prints: list[str] = []
 _print_overflow = [False]
@@ -122,7 +122,6 @@ def reset():
     UNLOCKS.clear()
     PATH.clear()
     SLOTS.clear()
-    TIER_IDS.clear()
     _ops[:] = [0, 0]
     _prints.clear()
     _print_overflow[0] = False
@@ -268,13 +267,10 @@ class Turret:
         self._heat = heat
         self._cooling = cooling
         self._memory = memory
-        paths = TIER_IDS.get(type, [[], []])
-        self._owned = frozenset(paths[0][:tiers[0]] + paths[1][:tiers[1]])
+        self._owned = frozenset([f"a{i}" for i in range(1, tiers[0] + 1)] + [f"b{i}" for i in range(1, tiers[1] + 1)])
 
-    def has(self, name):
-        if not isinstance(name, str):
-            raise TypeError('has() needs an upgrade name, like "shotgun"')
-        return name in self._owned
+    def has(self, tier):
+        return _choice(tier, "Tier", "has()") in self._owned
 
     @property
     def heat(self):
@@ -490,6 +486,9 @@ def validate(source):
             elif fn == "scan":
                 choice_args = [kw.value for kw in node.keywords if kw.arg == "mode"] + node.args[:1]
                 group = "Scan"
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "has":
+                choice_args = node.args[:1]
+                group = "Tier"
             else:
                 choice_args = []
             for arg in choice_args:
@@ -693,11 +692,6 @@ def set_budget(turret_id, budget):
 
 def remove(turret_id):
     SLOTS.pop(turret_id, None)
-
-
-def set_tiers(table):
-    TIER_IDS.clear()
-    TIER_IDS.update({str(k): [list(map(str, p)) for p in v] for k, v in dict(table).items()})
 
 
 def set_unlocks(keys):

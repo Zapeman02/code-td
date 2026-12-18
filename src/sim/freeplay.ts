@@ -31,9 +31,12 @@ export function freeplayWave(wave: number, base = WIN_WAVE): { groups: SpawnGrou
   const share = budget / FREEPLAY.groupsPerWave;
   for (let i = 0; i < FREEPLAY.groupsPerWave; i++) {
     const enemy = FREEPLAY.pool[Math.floor(rand() * FREEPLAY.pool.length)];
+    const camoChance = enemy === "runner" ? FREEPLAY.runnerCamo : Math.min(FREEPLAY.camoMax, FREEPLAY.camoStart + FREEPLAY.camoPerWave * k);
+    const camo = rand() < camoChance;
     groups.push({
       enemy,
-      count: Math.max(1, Math.round(share / enemyThreat(enemy, hpMul))),
+      camo,
+      count: Math.max(1, Math.round(share / enemyThreat(enemy, hpMul, camo))),
       interval: Math.max(FREEPLAY.minInterval, FREEPLAY.baseInterval - FREEPLAY.intervalPerWave * k),
       delay: i * 3,
     });

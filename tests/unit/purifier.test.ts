@@ -72,16 +72,22 @@ describe("purifier", () => {
     expect(e.hp).toBe(e.maxHp);
   });
 
-  it("wet ground slows enemies in range, steam vent hurts them", () => {
+  it("wet ground slows enemies in range, scalding mist makes them take more damage", () => {
     const { world, t } = setup();
     t!.setTiers([1, 3]);
     startWave(world);
     const e = addEnemy(world, 300);
+    const far = addEnemy(world, 1200);
     world.step();
     expect(e.speedNow).toBeCloseTo(ENEMIES.basic.speed * 0.85);
-    t!.ventLeft = 0;
-    world.step();
-    expect(e.hp).toBeLessThan(e.maxHp);
+    expect(e.hp).toBe(e.maxHp);
+    expect(e.mistAmp).toBeCloseTo(0.2);
+    expect(far.mistAmp).toBe(0);
+    const hit = (x: Enemy) => (world as unknown as { hitEnemy(e: Enemy, d: number, a: string, f: number, s: number): void }).hitEnemy(x, 1, "normal", 1, 0);
+    hit(e);
+    hit(far);
+    expect(e.maxHp - e.hp).toBeCloseTo(1.2);
+    expect(far.maxHp - far.hp).toBeCloseTo(1);
   });
 
   it("coolant line makes nearby turrets cool faster", () => {

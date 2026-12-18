@@ -10,7 +10,7 @@ def on_shotgun(turret, enemies):
 `;
 
 test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({ page }) => {
-  test.setTimeout(120000);
+  test.setTimeout(300000);
   await page.addInitScript((code) => {
     if (localStorage.getItem("codetd.progress")) return;
     const all: [boolean, boolean, boolean] = [true, true, true];
@@ -25,11 +25,11 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
   await expect(page.getByTestId("ws-gunner-0-1")).toBeDisabled();
   await page.getByTestId("ws-gunner-0-0").click();
   await page.getByTestId("ws-gunner-0-1").click();
-  await expect(page.getByTestId("workshop-stars")).toContainText("4 AVAILABLE");
+  await expect(page.getByTestId("workshop-stars")).toContainText("3 AVAILABLE");
   await expect(page.getByTestId("ws-cannon-0-1")).toContainText("UNLOCK TIER 1 FIRST");
   await expect(page.getByTestId("ws-lock-gunner")).toHaveCount(0);
   await page.getByTestId("ws-next").click();
-  await expect(page.getByTestId("ws-lock-missile")).toHaveText("AREA 2");
+  await expect(page.getByTestId("ws-lock-barricade")).toHaveText("AREA 2");
   await page.screenshot({ path: "test-results/workshop-locks.png" });
   await page.getByTestId("ws-prev").click();
   await page.screenshot({ path: "test-results/workshop.png" });
@@ -44,7 +44,7 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
     await page.getByTestId("card-gunner").click();
     await canvas.click({ position: pos });
     await page.waitForTimeout(400);
-    if ((await page.getByTestId("hud-water").textContent()) !== "700") {
+    if ((await page.getByTestId("hud-water").textContent()) !== "550") {
       await page.keyboard.press("Escape");
       await canvas.click({ position: pos });
       break;
@@ -62,6 +62,11 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
 
   await page.getByTestId("btn-upgrade-0").click();
   await expect(page.getByTestId("btn-upgrade-0")).toContainText("SHOTGUN");
+  // Level 2 starts too poor for the shotgun: earn it in the first waves.
+  await page.getByTestId("speed-3").click();
+  await page.getByTestId("btn-auto").click();
+  await page.getByTestId("btn-start").click();
+  await expect.poll(async () => Number(await page.getByTestId("hud-water").textContent()), { timeout: 150000 }).toBeGreaterThanOrEqual(350);
   await page.getByTestId("btn-upgrade-0").click();
   await expect(page.getByTestId("btn-upgrade-0")).toContainText("UNLOCK IN THE WORKSHOP");
   await page.screenshot({ path: "test-results/turret-panel.png" });
@@ -71,7 +76,5 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
   await expect(page.locator(".cm-inactive-hook")).toHaveCount(0);
   await page.getByTestId("term-cancel").click();
 
-  await page.getByTestId("speed-3").click();
-  await page.getByTestId("btn-start").click();
   await expect(page.locator(".sidebar .log")).toContainText("BOOM", { timeout: 60000 });
 });

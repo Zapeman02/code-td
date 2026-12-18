@@ -33,8 +33,10 @@ export interface UpgradeMods {
   auraSlow?: number;
   /** Purifier: cooling multiplier for turrets in range. */
   coolAura?: number;
-  /** Purifier: damage of a steam pulse on every enemy in range. */
-  ventDamage?: number;
+  /** Purifier: extra share of damage enemies in range take from every turret (0.2 = +20%). */
+  mistAmpAdd?: number;
+  /** Heat per shot multiplier. */
+  heatMul?: number;
   /** Barricade: hit points, barricades on the road at once, spike damage per second on blocked enemies. */
   barricadeHpMul?: number;
   barricadesAdd?: number;
@@ -70,8 +72,6 @@ export interface AbilityDef {
 }
 
 export interface UpgradeTier {
-  /** snake_case name used by turret.has(). */
-  id: string;
   name: string;
   /** Water to buy it on a turret in a level. */
   cost: number;
@@ -154,8 +154,7 @@ export const CPU_LEVELS: readonly { budget: number; cost: number }[] = [
   { budget: 2500, cost: 600 },
 ];
 
-const tier = (id: string, name: string, cost: number, stars: number, description: string, mods: UpgradeMods, ability?: AbilityDef): UpgradeTier => ({
-  id,
+const tier = (name: string, cost: number, stars: number, description: string, mods: UpgradeMods, ability?: AbilityDef): UpgradeTier => ({
   name,
   cost,
   stars,
@@ -178,7 +177,7 @@ const SHOTGUN: AbilityDef = {
 
 const MORTAR: AbilityDef = {
   id: "mortar",
-  cooldown: 4,
+  cooldown: 2.5,
   guide: [
     "Runs instead of action() when the mortar is loaded (every 4 s).",
     "enemies: every enemy on the map, enemies[0] is furthest along the road.",
@@ -209,17 +208,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Multi-barrel",
         tiers: [
-          tier("twin_feed", "Twin feed", 150, 1, "Fires 25% faster.", { cooldownMul: 0.8 }),
-          tier("shotgun", "Shotgun", 350, 1, "Every 3 s: a blast of 5 pellets. Hook: on_shotgun.", {}, SHOTGUN),
-          tier("triple_barrel", "Triple barrel", 800, 1, "Shotgun gets 8 pellets and reloads in 1.8 s.", { pelletsAdd: 3, abilityCooldownMul: 0.6 }),
+          tier("Twin feed", 150, 1, "Fires 50% faster; two barrels share the heat, so it runs no hotter.", { cooldownMul: 2 / 3, heatMul: 2 / 3 }),
+          tier("Shotgun", 350, 2, "Every 3 s: a blast of 5 pellets. Hook: on_shotgun.", {}, SHOTGUN),
+          tier("Triple barrel", 800, 3, "A third barrel: fires 25% faster with no extra heat, shotgun gets 10 pellets and reloads in 1.5 s.", { cooldownMul: 0.8, heatMul: 0.8, pelletsAdd: 5, abilityCooldownMul: 0.5 }),
         ],
       },
       {
         name: "Heavy rounds",
         tiers: [
-          tier("heavy_rounds", "Heavy rounds", 120, 1, "+1 damage.", { damageAdd: 1 }),
-          tier("long_barrels", "Long barrels", 240, 1, "+20% range.", { rangeMul: 1.2 }),
-          tier("ap_rounds", "AP rounds", 600, 1, "+2 damage.", { damageAdd: 2 }),
+          tier("Heavy rounds", 120, 1, "+1 damage.", { damageAdd: 1 }),
+          tier("Long barrels", 240, 2, "+20% range. A scope on the barrel sees camo enemies.", { rangeMul: 1.2, camoSight: true }),
+          tier("AP rounds", 700, 3, "+2 damage.", { damageAdd: 2 }),
         ],
       },
     ],
@@ -244,17 +243,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Mortar",
         tiers: [
-          tier("wide_charge", "Wide charge", 240, 1, "+30% splash radius.", { splashMul: 1.3 }),
-          tier("mortar", "Mortar", 500, 1, "Every 4 s: a shell anywhere on the map. Hook: on_mortar.", {}, MORTAR),
-          tier("heavy_mortar", "Heavy mortar", 1000, 1, "+2 damage, mortar reloads in 2 s.", { damageAdd: 2, abilityCooldownMul: 0.5 }),
+          tier("Wide charge", 250, 1, "+50% splash radius.", { splashMul: 1.5 }),
+          tier("Mortar", 500, 2, "Every 4 s: a shell anywhere on the map. Hook: on_mortar.", {}, MORTAR),
+          tier("Heavy mortar", 1000, 3, "+2 damage, mortar reloads in 1.5 s.", { damageAdd: 2, abilityCooldownMul: 0.6 }),
         ],
       },
       {
         name: "Cluster",
         tiers: [
-          tier("scrap_shrapnel", "Scrap shrapnel", 300, 1, "+2 damage.", { damageAdd: 2 }),
-          tier("cluster_bombs", "Cluster bombs", 600, 1, "Shells drop 3 bomblets on impact.", { clusterAdd: 3 }),
-          tier("auto_loader", "Auto loader", 1000, 1, "Fires 30% faster, 5 bomblets.", { cooldownMul: 0.7, clusterAdd: 2 }),
+          tier("Scrap shrapnel", 300, 1, "+2 damage.", { damageAdd: 2 }),
+          tier("Cluster bombs", 600, 2, "Shells drop 3 bomblets on impact.", { clusterAdd: 3 }),
+          tier("Auto loader", 1000, 3, "Fires 30% faster, 5 bomblets.", { cooldownMul: 0.7, clusterAdd: 2 }),
         ],
       },
     ],
@@ -279,17 +278,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Precision",
         tiers: [
-          tier("hollow_points", "Hollow points", 210, 1, "+4 damage.", { damageAdd: 4 }),
-          tier("greased_mount", "Greased mount", 420, 1, "Turns 60% faster.", { turnMul: 1.6 }),
-          tier("rail_rifle", "Rail rifle", 875, 1, "+10 damage.", { damageAdd: 10 }),
+          tier("Hollow points", 210, 1, "+4 damage.", { damageAdd: 4 }),
+          tier("Greased mount", 420, 2, "Turns 60% faster, +2 damage.", { turnMul: 1.6, damageAdd: 2 }),
+          tier("Rail rifle", 875, 3, "+10 damage.", { damageAdd: 10 }),
         ],
       },
       {
         name: "Marksman",
         tiers: [
-          tier("thermal_scope", "Thermal scope", 250, 1, "+20% range. Sees camo enemies.", { rangeMul: 1.2, camoSight: true }),
-          tier("bolt_action", "Bolt action", 450, 1, "Reloads 25% faster.", { cooldownMul: 0.75 }),
-          tier("semi_auto", "Semi-auto", 900, 1, "Reloads 30% faster.", { cooldownMul: 0.7 }),
+          tier("Thermal scope", 250, 1, "+20% range. Sees camo enemies.", { rangeMul: 1.2, camoSight: true }),
+          tier("Bolt action", 450, 2, "Reloads 25% faster.", { cooldownMul: 0.75 }),
+          tier("Semi-auto", 900, 3, "Reloads twice as fast.", { cooldownMul: 0.5 }),
         ],
       },
     ],
@@ -314,17 +313,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Deep freeze",
         tiers: [
-          tier("thick_coolant", "Thick coolant", 180, 1, "Slows last 50% longer.", { slowDurationMul: 1.5 }),
-          tier("pressure_pump", "Pressure pump", 360, 1, "+25% range.", { rangeMul: 1.25 }),
-          tier("liquid_nitrogen", "Liquid nitrogen", 750, 1, "+1 damage, slows to half speed.", { damageAdd: 1, slowFactor: 0.5 }),
+          tier("Thick coolant", 180, 1, "Slows last 50% longer.", { slowDurationMul: 1.5 }),
+          tier("Flash freeze", 360, 2, "Slows last twice as long.", { slowDurationMul: 2 }),
+          tier("Liquid nitrogen", 750, 3, "+1 damage, slows to half speed.", { damageAdd: 1, slowFactor: 0.5 }),
         ],
       },
       {
         name: "Rapid spray",
         tiers: [
-          tier("wide_nozzle", "Wide nozzle", 200, 1, "+15% range.", { rangeMul: 1.15 }),
-          tier("fast_pump", "Fast pump", 400, 1, "Sprays 30% faster.", { cooldownMul: 0.7 }),
-          tier("flash_freeze", "Flash freeze", 800, 1, "Slows last twice as long.", { slowDurationMul: 2 }),
+          tier("Wide nozzle", 200, 1, "+15% range.", { rangeMul: 1.15 }),
+          tier("Fast pump", 400, 2, "Sprays 30% faster.", { cooldownMul: 0.7 }),
+          tier("High pressure", 800, 3, "+25% range, +1 damage.", { rangeMul: 1.25, damageAdd: 1 }),
         ],
       },
     ],
@@ -350,17 +349,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Payload",
         tiers: [
-          tier("big_warhead", "Big warhead", 300, 1, "+3 damage.", { damageAdd: 3 }),
-          tier("twin_pods", "Twin pods", 600, 1, "Launches 2 missiles per shot.", { salvoAdd: 1 }),
-          tier("swarm", "Swarm", 1200, 1, "Launches 4 missiles per shot.", { salvoAdd: 2 }),
+          tier("Big warhead", 300, 1, "+3 damage.", { damageAdd: 3 }),
+          tier("Twin pods", 600, 2, "Launches 2 missiles per shot.", { salvoAdd: 1 }),
+          tier("Swarm", 1200, 3, "Launches 4 missiles per shot.", { salvoAdd: 2 }),
         ],
       },
       {
         name: "Guidance",
         tiers: [
-          tier("long_burn", "Long burn", 250, 1, "Missiles fly 60% longer, +20% launch range.", { fuelMul: 1.6, rangeMul: 1.2 }),
-          tier("agile_fins", "Agile fins", 500, 1, "Missiles turn and fly 40% faster, pod reloads 25% faster.", { agilityMul: 1.4, cooldownMul: 0.75 }),
-          tier("shaped_charge", "Shaped charge", 1000, 1, "+50% blast radius, +3 damage.", { splashMul: 1.5, damageAdd: 3 }),
+          tier("Long burn", 250, 1, "Missiles fly 60% longer, +20% launch range.", { fuelMul: 1.6, rangeMul: 1.2 }),
+          tier("Agile fins", 550, 2, "Missiles turn and fly 40% faster, pod reloads 40% faster.", { agilityMul: 1.4, cooldownMul: 0.6 }),
+          tier("Shaped charge", 1000, 3, "+50% blast radius, +3 damage.", { splashMul: 1.5, damageAdd: 3 }),
         ],
       },
     ],
@@ -386,17 +385,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Filters",
         tiers: [
-          tier("fine_mesh", "Fine mesh", 200, 1, "+8 water per tick.", { incomeAdd: 8 }),
-          tier("reverse_osmosis", "Reverse osmosis", 400, 1, "Ticks every 3.5 s instead of 5 s.", { incomeIntervalMul: 0.7 }),
-          tier("distillery", "Distillery", 800, 1, "Kill bonuses +25% more.", { bonusAdd: 0.25 }),
+          tier("Fine mesh", 200, 1, "+8 water per tick.", { incomeAdd: 8 }),
+          tier("Reverse osmosis", 400, 2, "Ticks every 3 s instead of 5 s.", { incomeIntervalMul: 0.6 }),
+          tier("Distillery", 800, 3, "Kill bonuses +25% more.", { bonusAdd: 0.25 }),
         ],
       },
       {
         name: "Pressure",
         tiers: [
-          tier("wet_ground", "Wet ground", 250, 1, "Enemies in range move 15% slower.", { auraSlow: 0.85 }),
-          tier("coolant_line", "Coolant line", 450, 1, "Turrets in range cool 40% faster.", { coolAura: 1.4 }),
-          tier("steam_vent", "Steam vent", 900, 1, "Every 3 s: 3 damage to every enemy in range.", { ventDamage: 3 }),
+          tier("Wet ground", 250, 1, "Enemies in range move 15% slower.", { auraSlow: 0.85 }),
+          tier("Coolant line", 450, 2, "Turrets in range cool 40% faster.", { coolAura: 1.4 }),
+          tier("Scalding mist", 900, 3, "Enemies in range take +20% damage from every turret.", { mistAmpAdd: 0.2 }),
         ],
       },
     ],
@@ -422,17 +421,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Spikes",
         tiers: [
-          tier("spike_mat", "Spike mat", 200, 1, "Blocked enemies take 2 damage a second.", { spikeDpsAdd: 2 }),
-          tier("razor_wire", "Razor wire", 450, 1, "+3 spike damage a second, barricades 50% tougher.", { spikeDpsAdd: 3, barricadeHpMul: 1.5 }),
-          tier("kill_zone", "Kill zone", 900, 1, "Blocked enemies take +25% damage from every turret.", { killZone: true }),
+          tier("Spike mat", 200, 1, "Blocked enemies take 2 damage a second.", { spikeDpsAdd: 2 }),
+          tier("Razor wire", 450, 2, "+3 spike damage a second, barricades twice as tough.", { spikeDpsAdd: 3, barricadeHpMul: 2 }),
+          tier("Kill zone", 900, 3, "Blocked enemies take +25% damage from every turret.", { killZone: true }),
         ],
       },
       {
         name: "Mines",
         tiers: [
-          tier("booby_trap", "Booby trap", 220, 1, "A barricade blows up when it breaks: 6 damage around it.", { mineDamageAdd: 6, mineRadiusAdd: 50 }),
-          tier("reinforced", "Reinforced", 450, 1, "Barricades twice as tough, one more on the road.", { barricadeHpMul: 2, barricadesAdd: 1 }),
-          tier("claymore", "Claymore", 950, 1, "+12 blast damage, +30 px blast radius.", { mineDamageAdd: 12, mineRadiusAdd: 30 }),
+          tier("Booby trap", 220, 1, "A barricade blows up when it breaks: 6 damage around it.", { mineDamageAdd: 6, mineRadiusAdd: 50 }),
+          tier("Extra charge", 450, 2, "One more barricade on the road, +6 blast damage.", { barricadesAdd: 1, mineDamageAdd: 6 }),
+          tier("Claymore", 950, 3, "+12 blast damage, +30 px blast radius.", { mineDamageAdd: 12, mineRadiusAdd: 30 }),
         ],
       },
     ],
@@ -458,17 +457,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Array",
         tiers: [
-          tier("big_dish", "Big dish", 200, 1, "+25% range.", { rangeMul: 1.25 }),
-          tier("long_echo", "Long echo", 400, 1, "Pings last twice as long.", { pingTimeMul: 2 }),
-          tier("sky_sweep", "Sky sweep", 850, 1, "Reveals camo enemies on the whole map.", { revealAll: true }),
+          tier("Big dish", 200, 1, "+25% range.", { rangeMul: 1.25 }),
+          tier("Long echo", 400, 2, "Pings last twice as long.", { pingTimeMul: 2 }),
+          tier("Sky sweep", 850, 3, "Reveals camo enemies on the whole map.", { revealAll: true }),
         ],
       },
       {
         name: "Signal",
         tiers: [
-          tier("fast_cycle", "Fast cycle", 220, 1, "Pings 40% faster.", { cooldownMul: 0.6 }),
-          tier("wide_ping", "Wide ping", 450, 1, "A ping also hits enemies within 50 px of the target.", { pingRadiusAdd: 50 }),
-          tier("jammer", "Jammer", 900, 1, "Pinged enemies move 25% slower.", { pingSlow: 0.75 }),
+          tier("Fast cycle", 220, 1, "Pings 40% faster.", { cooldownMul: 0.6 }),
+          tier("Wide ping", 450, 2, "A ping also hits enemies within 50 px of the target.", { pingRadiusAdd: 50 }),
+          tier("Jammer", 900, 3, "Pinged enemies move 25% slower.", { pingSlow: 0.75 }),
         ],
       },
     ],
@@ -494,17 +493,17 @@ export const TURRETS: Record<TurretType, TurretDef> = {
       {
         name: "Optics",
         tiers: [
-          tier("rangefinder", "Rangefinder", 200, 1, "Linked turrets get +35% range instead of +20%.", { allyRangeAdd: 0.15 }),
-          tier("relay", "Relay", 400, 1, "+30% link range.", { rangeMul: 1.3 }),
-          tier("overwatch", "Overwatch", 900, 1, "Linked turrets see all around, their cone no longer limits them.", { overwatch: true }),
+          tier("Rangefinder", 200, 1, "Linked turrets get +35% range instead of +20%.", { allyRangeAdd: 0.15 }),
+          tier("Relay", 400, 2, "+30% link range.", { rangeMul: 1.3 }),
+          tier("Overwatch", 900, 3, "Linked turrets see all around, their cone no longer limits them.", { overwatch: true }),
         ],
       },
       {
         name: "Fire control",
         tiers: [
-          tier("laser_mark", "Laser mark", 250, 1, "Designated enemies take +60% instead of +35%.", { designateAmpAdd: 0.25 }),
-          tier("steady_hands", "Steady hands", 450, 1, "Designates last twice as long, designates 30% faster.", { designateTimeMul: 2, cooldownMul: 0.7 }),
-          tier("fire_plan", "Fire plan", 850, 1, "Linked turrets fire 30% faster instead of 15%.", { allyFireMul: 1.3 / 1.15 }),
+          tier("Laser mark", 250, 1, "Designated enemies take +60% instead of +35%.", { designateAmpAdd: 0.25 }),
+          tier("Steady hands", 450, 2, "Designates last twice as long, designates 30% faster.", { designateTimeMul: 2, cooldownMul: 0.7 }),
+          tier("Fire plan", 850, 3, "Linked turrets fire 30% faster instead of 15%.", { allyFireMul: 1.3 / 1.15 }),
         ],
       },
     ],
@@ -517,6 +516,11 @@ export function ownedTiers(def: TurretDef, tiers: Tiers): UpgradeTier[] {
 }
 
 /** Why the next tier on a path can't be bought, ignoring water, or null if it can. */
+/** "A2 · SHOTGUN": the name turret.has(Tier.a2) uses, then the tier's name. */
+export function tierLabel(path: 0 | 1, index: number, name: string): string {
+  return `${"AB"[path]}${index + 1} · ${name.toUpperCase()}`;
+}
+
 export function tierBlock(tiers: Tiers, path: 0 | 1, unlocked: Tiers): string | null {
   const next = tiers[path] + 1;
   if (next > MAX_TIER) return "Maxed";

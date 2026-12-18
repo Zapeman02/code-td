@@ -30,7 +30,7 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   armored: { type: "armored", name: "War rig", description: "Takes a quarter damage unless you shoot pierce ammo.", hp: 10, speed: 45, reward: 6, traits: ["armored"], radius: 14 },
   shielded: { type: "shielded", name: "Shield crawler", description: "A shield eats the first hit. Hit it twice.", hp: 4, speed: 70, reward: 4, traits: ["shielded"], radius: 11 },
   splitter: { type: "splitter", name: "Convoy hauler", description: "Breaks into three bikes when destroyed. Explosives hit it harder.", hp: 6, speed: 55, reward: 5, traits: ["splitter"], radius: 13 },
-  camo: { type: "camo", name: "Dust runner", description: "Invisible to your code. Only a Sniper with Thermal Scope or a Radar turret can see it.", hp: 3, speed: 75, reward: 5, traits: ["camo"], radius: 9 },
+  runner: { type: "runner", name: "Dust runner", description: "Quicker than a bike and tougher than a buggy. Often comes in camo.", hp: 3, speed: 95, reward: 5, traits: [], radius: 10 },
   regen: { type: "regen", name: "Patch truck", description: "Repairs itself if you stop hitting it.", hp: 12, speed: 50, reward: 7, traits: ["regen"], radius: 12 },
   boss: { type: "boss", name: "Warlord", description: "Armored, regenerating and huge. Focus fire.", hp: 200, speed: 30, reward: 100, traits: ["armored", "regen", "boss"], radius: 20 },
 };
