@@ -159,14 +159,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     id: "scan",
     group: "actions",
     label: "scan(mode, ...)",
-    signature: "scan(mode, width=120, angle=0, arc=90, clockwise=True)",
+    signature: "scan(mode, width=120, angle=turret.home, arc=90, clockwise=True)",
     summary: "Look for enemies. Sets how the turret moves and how wide it sees.",
     description:
       "The turret keeps scanning until a new enemy enters its vision cone, then action() is called. width sets the vision cone: wide cones see short, narrow cones see far (range = base range × √(120 / width), max 2.5×). The width stays until the next scan().",
     params: [
       { name: "mode", type: "Scan", description: "Scan.spin, Scan.sweep or Scan.hold — see Scan modes." },
       { name: "width", type: "float", default: "120", description: "Vision cone in degrees, 20 – 360." },
-      { name: "angle", type: "float", default: "0", description: "hold: direction to face. sweep: middle of the swing. 0 = right, 90 = down, 180 = left, 270 = up." },
+      { name: "angle", type: "float", default: "turret.home", description: "hold: direction to face. sweep: middle of the swing. 0 = right, 90 = down, 180 = left, 270 = up. Leave it out to use the direction set with AIM." },
       { name: "arc", type: "float", default: "90", description: "sweep only: how many degrees the swing covers, split evenly around angle." },
       { name: "clockwise", type: "bool", default: "True", description: "spin: turning direction. sweep: which end the swing starts from (clockwise starts at the counter-clockwise end)." },
     ],
@@ -215,6 +215,15 @@ export const API_ENTRIES: readonly ApiEntry[] = [
   { id: "turret.id", group: "turret", label: ".id", signature: "turret.id", summary: "Unique turret number.", description: "Same number as in the turret's name (GUNNER-03 → 3).", examples: ["print(turret.id)"] },
   { id: "turret.x", group: "turret", label: ".x .y", signature: "turret.x, turret.y", summary: "Position on the map in px.", description: "The map is 1000 × 720 px. (0, 0) is the top-left corner.", examples: ["dx = enemies[0].x - turret.x"] },
   { id: "turret.angle", group: "turret", label: ".angle", signature: "turret.angle", summary: "Direction the turret faces, in degrees.", description: "0 = right, 90 = down, 180 = left, 270 = up. Always 0 – 360.", examples: ["print(turret.angle)"] },
+  {
+    id: "turret.home",
+    group: "turret",
+    label: ".home",
+    signature: "turret.home",
+    summary: "The turret's home direction, in degrees.",
+    description: "Points at the road when the turret is placed or moved. Change it with AIM in the turret panel (free). scan() without angle= uses it, so one script fits turrets placed anywhere.",
+    examples: ["return scan(Scan.hold, width=60)", "return scan(Scan.sweep, angle=turret.home + 30, arc=60)"],
+  },
   { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper", "cryo", "missile", "purifier", "barricade", "radar" or "spotter".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo=Ammo.explosive)'] },
   { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade tiers bought, both paths together (0 – 5).", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
   {

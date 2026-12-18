@@ -8,7 +8,9 @@ import { button, el } from "./dom";
 import { padlockIcon, svg } from "./svg";
 
 const PREVIEW_SCALE = 0.34;
-const STAR_LABELS = ["CLEAR ALL WAVES", "NO LEAKS", (l: LevelDef) => `LONGEST SCRIPT ≤ ${l.maxCodeLines} LINES (on_ HOOKS DON'T COUNT)`] as const;
+const STAR_LABELS = ["CLEAR ALL WAVES", "NO LEAKS", (l: LevelDef) => `LONGEST SCRIPT ≤ ${l.maxCodeLines} LINES`] as const;
+/** Index of the code-length star, which gets a note about hooks. */
+const CODE_STAR = 2;
 
 export interface WorldMapActions {
   play(level: LevelDef): void;
@@ -219,6 +221,7 @@ export class WorldMap {
       const row = el("div", on ? "goal done" : "goal");
       row.append(el("span", on ? "star on" : "star", "★"), el("span", undefined, starLabel(i, level)));
       goals.append(row);
+      if (i === CODE_STAR) goals.append(el("div", "goal-note", "on_ hooks don't count"));
     });
 
     const play = button(isCleared(p, level.id) ? "PLAY AGAIN" : "PLAY", "btn-play-level", () => this.actions.play(level), "go");

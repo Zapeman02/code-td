@@ -11,7 +11,7 @@ function enemy(id: number, over: Partial<DecisionEnemy> = {}): DecisionEnemy {
 }
 
 function request(turretId: number, enemies: DecisionEnemy[] = []): DecisionRequest {
-  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies };
+  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, home: 0, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies };
 }
 
 function run(source: string, enemies: DecisionEnemy[] = [enemy(7)], budget = 1000) {
@@ -227,6 +227,14 @@ describe("PyBrain", () => {
       expect(logs[0].text).toBe("5 2.2 42.0");
       expect(brain.validate(`${DEFAULT_CODE}\ndef guide(m):\n    pass\n`).errors[0].message).toContain("def guide(missile, enemies):");
       expect(brain.validate(`${DEFAULT_CODE}\ndef guide(missile, enemies):\n    return None\n`).lines).toBeGreaterThan(brain.validate(DEFAULT_CODE).lines);
+    });
+
+    it("scan() without angle= faces turret.home", () => {
+      const src = "def action(turret, enemies):\n    print(turret.home)\n    return scan(Scan.hold, width=60)\n";
+      expect(brain.install(1, src, 1000)).toEqual([]);
+      const { decisions, logs } = brain.decide([{ ...request(1), home: 135 }]);
+      expect(logs[0].text).toBe("135.0");
+      expect(decisions[0].action).toMatchObject({ kind: "scan", angle: 135, width: 60 });
     });
 
     it("turret.has() reflects bought tiers", () => {

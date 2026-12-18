@@ -335,6 +335,7 @@ button:disabled { cursor: default; }
 .new-item { font-size: 14px; letter-spacing: 1px; padding: 2px 0 2px 10px; border-left: 3px solid var(--rust-l); margin-bottom: 3px; }
 .new-item.api { border-left-color: var(--amber); color: var(--amber); font-family: var(--code-font); font-size: 11px; letter-spacing: 0; }
 .goal { display: flex; gap: 8px; align-items: center; font-size: 15px; letter-spacing: 2px; color: #a8987f; }
+.goal-note { margin: -2px 0 0 22px; font-family: var(--code-font); font-size: 11px; letter-spacing: 0; color: #6e6252; }
 .goal.done { color: var(--bone); }
 .goal .star { font-size: 17px; }
 .level-card .go { font-size: 22px; padding: 10px; margin-top: 4px; }

@@ -1,10 +1,13 @@
 import type { MapDef } from "../data/maps";
-import { distToSegment } from "./geometry";
+import { angleDiff, angleTo, distSq, distToSegment } from "./geometry";
 
 type Pt = { x: number; y: number };
 
 const CORNER_RADIUS = 34;
 const CORNER_STEPS = 10;
+/** Road sample spacing and angle step for aimFrom(). */
+const AIM_SAMPLE = 8;
+const AIM_STEP = 5;
 
 /** Path with each corner replaced by a sampled quadratic curve, so the road bends and enemies drive the same curve. */
 export function roundedPath(pts: readonly Pt[]): Pt[] {
@@ -78,6 +81,30 @@ export class Path {
       }
     }
     return along;
+  }
+
+  /** The direction from (x, y) whose cone (width degrees, out to range) covers the most road, favouring road near the cone's centre. */
+  aimFrom(x: number, y: number, range: number, width: number): number {
+    const bearings: number[] = [];
+    for (let d = 0; d <= this.length; d += AIM_SAMPLE) {
+      const p = this.pointAt(d);
+      if (distSq(x, y, p.x, p.y) <= range * range) bearings.push(angleTo(x, y, p.x, p.y));
+    }
+    if (bearings.length === 0) {
+      const p = this.pointAt(this.project(x, y));
+      return Math.round(angleTo(x, y, p.x, p.y) / AIM_STEP) * AIM_STEP % 360;
+    }
+    let best = 0;
+    let bestScore = -1;
+    for (let a = 0; a < 360; a += AIM_STEP) {
+      let score = 0;
+      for (const b of bearings) score += Math.max(0, width / 2 - Math.abs(angleDiff(a, b)));
+      if (score > bestScore) {
+        best = a;
+        bestScore = score;
+      }
+    }
+    return best;
   }
 
   distanceTo(x: number, y: number): number {

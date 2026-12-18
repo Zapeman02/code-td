@@ -23,6 +23,7 @@ export interface PanelActions {
   upgradeCpu(id: number): void;
   upgradeCooling(id: number): void;
   move(id: number): void;
+  aim(id: number): void;
   edit(id: number): void;
   sell(id: number): void;
 }
@@ -120,11 +121,13 @@ export class TurretPanel {
     paths.append(this.columns[0].root, this.columns[1].root);
     this.cpuBtn = button("", "btn-cpu", () => this.actions.upgradeCpu(this.currentId));
     this.coolBtn = button("", "btn-cooling", () => this.actions.upgradeCooling(this.currentId));
-    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId), "btn wide");
+    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId));
+    const aim = button("AIM · FREE", "btn-aim", () => this.actions.aim(this.currentId));
+    aim.title = "Click the map to set the home direction. scan() without angle= uses it (turret.home).";
     this.sellBtn = button("", "btn-sell", () => this.actions.sell(this.currentId), "btn sell");
     this.moveBtn = button("", "btn-move", () => this.actions.move(this.currentId));
     const buttons = el("div", "panel-buttons");
-    buttons.append(this.cpuBtn, this.coolBtn, this.moveBtn, this.sellBtn, edit);
+    buttons.append(this.cpuBtn, this.coolBtn, this.moveBtn, this.sellBtn, aim, edit);
     this.root.append(head, stats, heatRow, this.decision, paths, buttons);
     parent.append(this.root);
   }

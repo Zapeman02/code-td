@@ -66,6 +66,7 @@ function turretView(t: Turret, waveElapsed: number): TurretView {
     x: t.x,
     y: t.y,
     angle: t.angle,
+    home: t.home,
     width: t.width,
     range: t.range,
     heat: t.heat,
@@ -262,6 +263,9 @@ function handle(w: World, msg: ToWorker): void {
       return;
     case "move":
       replyAndSave(w, "move", w.moveTurret(msg.id, msg.x, msg.y));
+      return;
+    case "aim":
+      replyAndSave(w, "aim", w.aimTurret(msg.id, msg.angle));
       return;
     case "upgradeCpu":
       replyAndSave(w, "upgradeCpu", w.upgradeCpu(msg.id));

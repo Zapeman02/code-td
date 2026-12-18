@@ -166,6 +166,8 @@ export type TurretAction = Exclude<Action, { kind: "default" }> | { kind: "none"
 
 export class Turret {
   angle = 0;
+  /** Default scan direction: scan() without angle= uses it. Set on placement, changed with AIM. */
+  home = 0;
   width = DEFAULT_WIDTH;
   heat = 0;
   tiers: [number, number] = [0, 0];

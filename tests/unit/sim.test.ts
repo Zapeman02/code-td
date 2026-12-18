@@ -36,6 +36,34 @@ function startEmptyWave(world: World): void {
   world.startWave();
 }
 
+describe("turret home direction", () => {
+  const road = new Path([{ x: 0, y: 300 }, { x: 800, y: 300 }]);
+
+  it("aims at the road it can see most of", () => {
+    expect(road.aimFrom(400, 200, 150, DEFAULT_WIDTH)).toBe(90);
+    expect(road.aimFrom(400, 400, 150, DEFAULT_WIDTH)).toBe(270);
+    expect(road.aimFrom(30, 220, 150, DEFAULT_WIDTH)).toBeGreaterThan(30);
+    expect(road.aimFrom(30, 220, 150, DEFAULT_WIDTH)).toBeLessThan(90);
+    expect(road.aimFrom(400, 0, 100, DEFAULT_WIDTH)).toBe(90);
+  });
+
+  it("is set on placement, kept by AIM for free, and reset by a move", () => {
+    const { world } = setup();
+    world.water = 5000;
+    const id = world.placeTurret("gunner", 250, 230).turretId as number;
+    const t = world.getTurret(id) as Turret;
+    expect(t.home).toBe(world.path.aimFrom(t.x, t.y, t.range, DEFAULT_WIDTH));
+    expect(t.angle).toBe(t.home);
+    const water = world.water;
+    expect(world.aimTurret(id, 361.4).ok).toBe(true);
+    expect(t.home).toBe(1);
+    expect(world.water).toBe(water);
+    expect(world.aimTurret(id, Number.NaN).ok).toBe(false);
+    expect(world.moveTurret(id, 600, 100).ok).toBe(true);
+    expect(t.home).toBe(world.path.aimFrom(600, 100, t.range, DEFAULT_WIDTH));
+  });
+});
+
 describe("geometry", () => {
   it("handles angles and range", () => {
     expect(angleDiff(350, 10)).toBe(20);

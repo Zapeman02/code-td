@@ -184,7 +184,7 @@ export class Overlays {
       box.append(el("div", "big-star", "★"), el("div", "star-goal", starLabel(i, level)));
       stars.append(box);
     });
-    const stats = el("div", "result-sub small", `${result.leaks} LEAKS · LONGEST SCRIPT ${result.codeLines} LINES (EXCL. HOOKS)`);
+    const stats = el("div", "result-sub small", `${result.leaks} LEAKS · LONGEST SCRIPT ${result.codeLines} LINES`);
     const row = el("div", "result-buttons");
     if (hasNext) row.append(button("NEXT LEVEL", "btn-next", () => this.actions.nextLevel(), "go"));
     row.append(

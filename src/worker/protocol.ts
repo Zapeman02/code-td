@@ -12,6 +12,7 @@ export type ToWorker =
   | { type: "place"; turretType: TurretType; x: number; y: number }
   | { type: "upgrade"; id: number; path: 0 | 1 }
   | { type: "move"; id: number; x: number; y: number }
+  | { type: "aim"; id: number; angle: number }
   | { type: "upgradeCpu"; id: number }
   | { type: "upgradeCooling"; id: number }
   | { type: "sell"; id: number }
@@ -46,7 +47,7 @@ export interface PracticeConfig {
 export type TurretState = "idle" | "scan" | "fire" | "wait" | "stall" | "overheat";
 
 export interface TurretView {
-  id: number; type: TurretType; x: number; y: number; angle: number; width: number; range: number;
+  id: number; type: TurretType; x: number; y: number; angle: number; home: number; width: number; range: number;
   heat: number; tiers: Tiers; cpuLevel: number; cpuBudget: number; coolLevel: number; state: TurretState;
   lastDecision: string; lastOps: number; totalSpent: number; sellValue: number; queued: boolean;
   /** Damage per second over the current (or last) wave. */

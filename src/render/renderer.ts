@@ -16,7 +16,9 @@ import { barrelLength, drawEnemy, drawTurret, setSpriteScale, warmSprites } from
 
 export interface RenderUi {
   selectedId: number | null;
-  placement: { type: TurretType; x: number; y: number; valid: boolean } | null;
+  placement: { type: TurretType; x: number; y: number; angle: number; valid: boolean } | null;
+  /** AIM mode: the home direction the mouse points at, drawn on that turret instead of its cone. */
+  aim: { id: number; angle: number } | null;
   showAllCones: boolean;
 }
 
@@ -39,7 +41,7 @@ const BOSS = ENEMY_TYPES.indexOf("boss");
 const BOSS_BAR_W = 420;
 
 const ghostView: TurretView = {
-  id: -1, type: "gunner", x: 0, y: 0, angle: 0, width: DEFAULT_WIDTH, range: 0,
+  id: -1, type: "gunner", x: 0, y: 0, angle: 0, home: 0, width: DEFAULT_WIDTH, range: 0,
   heat: 0, tiers: [0, 0], cpuLevel: 0, cpuBudget: 0, coolLevel: 0, state: "idle",
   lastDecision: "", lastOps: 0, totalSpent: 0, sellValue: 0, queued: false, dps: 0, abilityReady: false,
 };
@@ -122,7 +124,8 @@ export class Renderer {
       for (let i = 0; i < turrets.length; i++) {
         const t = turrets[i];
         const selected = t.id === ui.selectedId;
-        if (selected) this.drawCone(t.x, t.y, t.angle, t.width, t.range, true);
+        if (ui.aim?.id === t.id) this.drawCone(t.x, t.y, ui.aim.angle, t.width, t.range, true);
+        else if (selected) this.drawCone(t.x, t.y, t.angle, t.width, t.range, true);
         else if (ui.showAllCones) this.drawCone(t.x, t.y, t.angle, t.width, t.range, false);
       }
       this.drawScorch(now);
@@ -638,7 +641,7 @@ export class Renderer {
   private drawGhost(p: NonNullable<RenderUi["placement"]>): void {
     const ctx = this.ctx;
     const def = TURRETS[p.type];
-    this.drawCone(p.x, p.y, 0, DEFAULT_WIDTH, def.baseRange, false);
+    this.drawCone(p.x, p.y, p.angle, DEFAULT_WIDTH, def.baseRange, false);
     ctx.strokeStyle = p.valid ? "rgba(255,242,208,0.5)" : "rgba(220,60,40,0.8)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -647,6 +650,7 @@ export class Renderer {
     ghostView.type = p.type;
     ghostView.x = p.x;
     ghostView.y = p.y;
+    ghostView.angle = p.angle;
     ctx.globalAlpha = 0.6;
     drawTurret(ctx, ghostView);
     if (!p.valid) {

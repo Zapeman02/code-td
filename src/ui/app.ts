@@ -4,7 +4,7 @@ import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
 import { ENDLESS, LEVELS, dailyLevel, turretChapter, introducesCamo, levelById, levelMap, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
-import { TURRETS, TURRET_RADIUS } from "../data/towers";
+import { DEFAULT_WIDTH, TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
 import { History } from "../save/history";
 import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
@@ -13,7 +13,7 @@ import type { SaveState } from "../sim/save";
 import type { LevelResult, WaveStats } from "../sim/world";
 import { DEFAULT_CODE, ENEMY_TYPES, type TurretType } from "../shared/codes";
 import { ENEMIES } from "../data/enemies";
-import { distSq } from "../sim/geometry";
+import { angleTo, distSq } from "../sim/geometry";
 import { Path } from "../sim/path";
 import { EFFECT_KINDS, EFFECT_STRIDE, ENEMY_STRIDE, type LevelSetup, type PracticeConfig, type Snapshot, type Speed, type TurretView } from "../worker/protocol";
 import { ApiManual } from "./apiManual";
@@ -71,7 +71,7 @@ export class App {
   private readonly settingsStore = new SettingsStore(window.localStorage);
   private settings = this.settingsStore.load();
   private pendingSave: SaveState | null = null;
-  private readonly ui: RenderUi = { selectedId: null, placement: null, showAllCones: false };
+  private readonly ui: RenderUi = { selectedId: null, placement: null, aim: null, showAllCones: false };
   private readonly wrapper = el("div", "scale");
   private readonly stage = el("div", "stage");
   private readonly canvas = el("canvas");
@@ -97,6 +97,7 @@ export class App {
   private placeType: TurretType | null = null;
   /** Turret being moved: the next map click picks its new spot. */
   private moveId: number | null = null;
+  private aimId: number | null = null;
   private mouse: { x: number; y: number } | null = null;
   private resultShown = false;
   private pauseKey = "";
@@ -206,6 +207,7 @@ export class App {
       upgradeCpu: (id) => this.client.send({ type: "upgradeCpu", id }),
       upgradeCooling: (id) => this.client.send({ type: "upgradeCooling", id }),
       move: (id) => this.startMove(id),
+      aim: (id) => this.startAim(id),
       edit: (id) => this.editTurret(id),
       sell: (id) => {
         this.client.send({ type: "sell", id });
@@ -624,7 +626,8 @@ export class App {
     });
     this.canvas.addEventListener("click", (ev) => {
       const p = this.toMap(ev);
-      if (this.moveId !== null) this.tryMove(this.moveId, p.x, p.y);
+      if (this.aimId !== null) this.aimAt(this.aimId, p.x, p.y);
+      else if (this.moveId !== null) this.tryMove(this.moveId, p.x, p.y);
       else if (this.placeType) this.tryPlace(this.placeType, p.x, p.y, ev.shiftKey);
       else this.selectAt(p.x, p.y);
     });
@@ -639,7 +642,7 @@ export class App {
       else if (this.archive.isOpen()) this.archive.close();
       else if (this.terminal.isOpen()) this.terminal.close();
       else if (this.hotkeys.isOpen()) this.hotkeys.close();
-      else if (this.placeType || this.moveId !== null) this.cancelPlacement();
+      else if (this.placeType || this.moveId !== null || this.aimId !== null) this.cancelPlacement();
       else this.select(null);
       return;
     }
@@ -716,6 +719,20 @@ export class App {
     this.overlays.toast("CLICK A NEW SPOT · RIGHT-CLICK TO CANCEL");
   }
 
+  private startAim(id: number): void {
+    this.placeType = null;
+    this.moveId = null;
+    this.aimId = id;
+    this.shop.update(this.client.snapshot?.water ?? 0, null);
+    this.overlays.toast("CLICK WHERE IT SHOULD LOOK · RIGHT-CLICK TO CANCEL");
+  }
+
+  private aimAt(id: number, x: number, y: number): void {
+    const t = this.client.snapshot?.turrets.find((t) => t.id === id);
+    if (t) this.client.send({ type: "aim", id, angle: angleTo(t.x, t.y, x, y) });
+    this.cancelPlacement();
+  }
+
   private tryMove(id: number, x: number, y: number): void {
     const snap = this.client.snapshot;
     if (!snap) return;
@@ -730,7 +747,9 @@ export class App {
   private cancelPlacement(): void {
     this.placeType = null;
     this.moveId = null;
+    this.aimId = null;
     this.ui.placement = null;
+    this.ui.aim = null;
     this.shop.update(this.client.snapshot?.water ?? 0, null);
   }
 
@@ -804,10 +823,13 @@ export class App {
     const type = moving?.type ?? this.placeType;
     if (type && mouse && snap) {
       const others = moving ? snap.turrets.filter((t) => t !== moving) : snap.turrets;
-      this.ui.placement = { type, x: mouse.x, y: mouse.y, valid: canPlaceClient(this.map, this.path, others, mouse.x, mouse.y) };
+      const angle = this.path.aimFrom(mouse.x, mouse.y, TURRETS[type].baseRange, DEFAULT_WIDTH);
+      this.ui.placement = { type, x: mouse.x, y: mouse.y, angle, valid: canPlaceClient(this.map, this.path, others, mouse.x, mouse.y) };
     } else {
       this.ui.placement = null;
     }
+    const aiming = this.aimId !== null ? snap?.turrets.find((t) => t.id === this.aimId) : undefined;
+    this.ui.aim = aiming && mouse ? { id: aiming.id, angle: angleTo(aiming.x, aiming.y, mouse.x, mouse.y) } : null;
     this.renderer.render(this.client, this.ui, performance.now() / 1000);
     this.tutorial.update();
     this.debug.onFrame(performance.now());

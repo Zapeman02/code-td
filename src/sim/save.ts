@@ -13,6 +13,7 @@ export interface SavedTurret {
   x: number;
   y: number;
   angle: number;
+  home?: number;
   tiers: Tiers;
   cpuLevel: number;
   coolLevel?: number;
@@ -49,6 +50,7 @@ export function serializeWorld(w: World): SaveState {
       x: t.x,
       y: t.y,
       angle: t.angle,
+      home: t.home,
       tiers: t.tiers,
       cpuLevel: t.cpuLevel,
       coolLevel: t.coolLevel,
@@ -91,6 +93,7 @@ function isSavedTurret(v: unknown): v is SavedTurret {
     isNum(t.x) &&
     isNum(t.y) &&
     isNum(t.angle) &&
+    (t.home === undefined || isNum(t.home)) &&
     isTiers(t.tiers) &&
     isNum(t.cpuLevel) &&
     Number.isInteger(t.cpuLevel) &&

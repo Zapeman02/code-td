@@ -32,6 +32,8 @@ export interface DecisionRequest {
   y: number;
   /** Degrees, 0 = right, 90 = down, normalized to [0, 360). */
   angle: number;
+  /** Turret's home direction (degrees): scan() without angle= aims here. */
+  home: number;
   heat: number;
   /** Heat removed per second (COOLING upgrades). */
   cooling: number;

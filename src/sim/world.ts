@@ -211,6 +211,7 @@ export class World {
     if (def.unlock && !this.unlocks.has(def.unlock) && !this.practice) return fail(`${def.name} isn't unlocked yet`);
     if (this.water < def.cost) return fail("Not enough water");
     const turret = new Turret(this.nextTurretId++, def, x, y);
+    turret.angle = turret.home = this.autoAim(turret);
     this.water -= def.cost;
     this.turrets.push(turret);
     const starter = this.starterCode[type];
@@ -219,7 +220,7 @@ export class World {
     return { ok: true, turretId: turret.id };
   }
 
-  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; tiers: Tiers; cpuLevel: number; coolLevel?: number; code: string; totalSpent: number }): void {
+  restoreTurret(saved: { id: number; type: TurretType; x: number; y: number; angle: number; home?: number; tiers: Tiers; cpuLevel: number; coolLevel?: number; code: string; totalSpent: number }): void {
     const t = new Turret(saved.id, TURRETS[saved.type], saved.x, saved.y);
     t.angle = saved.angle;
     t.setTiers(saved.tiers);
@@ -227,6 +228,7 @@ export class World {
     t.coolLevel = saved.coolLevel ?? 0;
     t.totalSpent = saved.totalSpent;
     t.code = saved.code;
+    t.home = saved.home ?? this.autoAim(t);
     this.turrets.push(t);
     this.nextTurretId = Math.max(this.nextTurretId, saved.id + 1);
     const errors = this.brain.install(t.id, t.code, CPU_LEVELS[t.cpuLevel].budget);
@@ -245,9 +247,24 @@ export class World {
     this.water -= cost;
     t.x = x;
     t.y = y;
+    t.home = this.autoAim(t);
     t.clearStall();
     t.prevVisible.clear();
     return OK;
+  }
+
+  /** Sets the turret's home direction. Free, and allowed during a wave. */
+  aimTurret(id: number, angle: number): CommandResult {
+    const t = this.getTurret(id);
+    if (!t) return fail("No such turret");
+    if (!Number.isFinite(angle)) return fail("Bad angle");
+    t.home = normAngle(Math.round(angle));
+    t.clearStall();
+    return OK;
+  }
+
+  private autoAim(t: Turret): number {
+    return this.path.aimFrom(t.x, t.y, t.range, DEFAULT_WIDTH);
   }
 
   upgradeTurret(id: number, path: 0 | 1): CommandResult {
@@ -1125,6 +1142,7 @@ export class World {
       x: t.x,
       y: t.y,
       angle: t.angle,
+      home: t.home,
       heat: t.heat,
       cooling: COOLING_LEVELS[t.coolLevel].rate,
       tiers: t.tiers,

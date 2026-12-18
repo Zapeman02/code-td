@@ -38,6 +38,7 @@ function build(): World {
   w.upgradeTurret(a, 0);
   w.upgradeTurret(a, 1);
   w.upgradeCpu(a);
+  w.aimTurret(a, 123);
   w.deploy(a, "def action(turret, enemies):\n    return wait(1)\n");
   w.wave = 4;
   w.hull = 17;
@@ -67,6 +68,7 @@ describe("world save", () => {
       expect(q?.tiers).toEqual(t.tiers);
       expect(q?.cpuLevel).toBe(t.cpuLevel);
       expect(q?.code).toBe(t.code);
+      expect(q?.home).toBe(t.home);
       expect(q?.totalSpent).toBe(t.totalSpent);
       expect(q?.stats).toEqual(t.stats);
       expect(brain.installed.get(t.id)).toBe(t.code);
