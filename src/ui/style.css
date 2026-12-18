@@ -465,6 +465,7 @@ button:disabled { cursor: default; }
 .hk-btn { flex: 0 0 34px; }
 .card { position: relative; }
 .card.locked > :not(.card-lock) { filter: grayscale(1) brightness(0.4); }
+.card.locked.disabled { opacity: 1; }
 .card-lock { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
 .card.locked .card-lock { display: flex; }
 .card-lock .padlock { color: var(--amber); filter: drop-shadow(0 2px 2px #000); }

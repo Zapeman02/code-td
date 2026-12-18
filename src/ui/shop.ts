@@ -62,7 +62,7 @@ export class Shop {
       }
       const lock = el("div", "card-lock");
       lock.dataset.testid = `card-lock-${type}`;
-      lock.append(padlockIcon(30), el("div", "card-lock-ch", `CHAPTER ${turretChapter(type)}`));
+      lock.append(padlockIcon(30), el("div", "card-lock-ch", `AREA ${turretChapter(type)}`));
       card.append(icon, el("div", def.name.length > LONG_NAME ? "card-name long" : "card-name", def.name.toUpperCase()), el("div", "price", String(def.cost)), lock);
       card.addEventListener("click", () => this.onPick(type));
       card.addEventListener("mouseenter", () => this.showTooltip(type, card));
@@ -119,7 +119,7 @@ export class Shop {
     setText(this.tooltipTitle, `${def.name.toUpperCase()} [${HOTKEYS[type]}]`);
     this.tooltipBody.replaceChildren(
       el("div", "tooltip-desc", def.description),
-      ...(this.isLocked(type) ? [el("div", "tooltip-lock", `UNLOCKS IN CHAPTER ${turretChapter(type)}`)] : []),
+      ...(this.isLocked(type) ? [el("div", "tooltip-lock", `UNLOCKS IN AREA ${turretChapter(type)}`)] : []),
       el("div", undefined, `DAMAGE ${stats.damage}  COOLDOWN ${def.cooldown}s  RANGE ${def.baseRange}`),
       el("div", "tooltip-ammo", "AMMO"),
       ...def.ammo.map((a) => el("div", undefined, `${AMMO[a].name} · ${AMMO[a].cost === 0 ? "free" : `${AMMO[a].cost} water`}`)),

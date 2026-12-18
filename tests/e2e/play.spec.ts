@@ -18,7 +18,7 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
   // Later turrets show a padlock with the chapter that hands them out.
   await page.getByTestId("shop-next").click();
   await expect(page.getByTestId("card-lock-missile")).toBeVisible();
-  await expect(page.getByTestId("card-lock-missile")).toHaveText("CHAPTER 2");
+  await expect(page.getByTestId("card-lock-missile")).toHaveText("AREA 2");
   await page.screenshot({ path: "test-results/shop-locks.png" });
   await page.getByTestId("shop-prev").click();
   await expect(page.getByTestId("card-lock-gunner")).toBeHidden();

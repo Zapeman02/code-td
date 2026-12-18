@@ -29,7 +29,7 @@ test("unlock a tier in the workshop, buy it in a level, the hook runs", async ({
   await expect(page.getByTestId("ws-cannon-0-1")).toContainText("UNLOCK TIER 1 FIRST");
   await expect(page.getByTestId("ws-lock-gunner")).toHaveCount(0);
   await page.getByTestId("ws-next").click();
-  await expect(page.getByTestId("ws-lock-missile")).toHaveText("CHAPTER 2");
+  await expect(page.getByTestId("ws-lock-missile")).toHaveText("AREA 2");
   await page.screenshot({ path: "test-results/workshop-locks.png" });
   await page.getByTestId("ws-prev").click();
   await page.screenshot({ path: "test-results/workshop.png" });

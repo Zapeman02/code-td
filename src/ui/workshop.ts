@@ -104,7 +104,7 @@ export class Workshop {
       box.classList.add("closed");
       const lock = el("div", "ws-lock");
       lock.dataset.testid = `ws-lock-${type}`;
-      lock.append(padlockIcon(56), el("div", "ws-lock-ch", `CHAPTER ${turretChapter(type)}`));
+      lock.append(padlockIcon(56), el("div", "ws-lock-ch", `AREA ${turretChapter(type)}`));
       box.append(lock);
     }
     return box;

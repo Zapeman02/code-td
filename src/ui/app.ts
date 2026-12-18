@@ -696,7 +696,7 @@ export class App {
     const chapter = turretChapter(type);
     if (chapter === null) return;
     if (this.shop.isLocked(type) && !this.client.snapshot?.practice) {
-      this.overlays.toast(`UNLOCKS IN CHAPTER ${chapter}`);
+      this.overlays.toast(`UNLOCKS IN AREA ${chapter}`);
       return;
     }
     if (water < TURRETS[type].cost) {

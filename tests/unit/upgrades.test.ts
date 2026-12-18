@@ -155,7 +155,7 @@ describe("workshop", () => {
   });
 
   it("keeps chapter 2 turrets locked in the workshop", () => {
-    expect(tierLock(withStars(3), "missile", 0, 0)).toBe("Unlocks in chapter 2");
+    expect(tierLock(withStars(3), "missile", 0, 0)).toBe("Unlocks in area 2");
   });
 
   it("spends stars tier by tier", () => {

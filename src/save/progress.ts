@@ -82,7 +82,7 @@ export function isTurretOpen(p: Progress, type: TurretType): boolean {
 }
 
 export function tierLock(p: Progress, type: TurretType, path: 0 | 1, index: number): string | null {
-  if (!isTurretOpen(p, type)) return `Unlocks in chapter ${turretChapter(type) ?? "?"}`;
+  if (!isTurretOpen(p, type)) return `Unlocks in area ${turretChapter(type) ?? "?"}`;
   const have = unlockedTiers(p, type)[path];
   if (index < have) return "Unlocked";
   if (index > have) return `Unlock tier ${index} first`;
