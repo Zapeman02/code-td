@@ -98,6 +98,7 @@ export class Terminal {
   private archiveName = "";
   private readonly saveNames = el("datalist");
   private readonly archivePick = el("select", "term-archive");
+  private readonly archiveDelete: HTMLButtonElement;
   private readonly deployBtn: HTMLButtonElement;
   private readonly revertBtn: HTMLButtonElement;
   private readonly view: EditorView;
@@ -130,7 +131,8 @@ export class Terminal {
     const headRight = el("span", "term-head-right");
     this.archivePick.dataset.testid = "term-archive";
     this.archivePick.addEventListener("change", () => this.loadFromArchive());
-    headRight.append(button("HISTORY", "term-history", () => this.hooks.openHistory(), "term-btn"), this.archivePick, this.cpu, button("X", "term-close", () => this.hooks.close(), "term-btn term-x"));
+    this.archiveDelete = button("✕", "term-archive-delete", () => this.deleteFromArchive(), "term-btn");
+    headRight.append(button("HISTORY", "term-history", () => this.hooks.openHistory(), "term-btn"), this.archivePick, this.archiveDelete, this.cpu, button("X", "term-close", () => this.hooks.close(), "term-btn term-x"));
     head.append(this.title, headRight);
 
     this.editorHost.dataset.testid = "editor";
@@ -238,6 +240,7 @@ export class Terminal {
     if (!this.canLoad()) return;
     this.archiveName = archiveName;
     this.setDoc(source);
+    this.refreshArchiveDelete();
   }
 
   update(snap: Snapshot): void {
@@ -437,6 +440,23 @@ export class Terminal {
     placeholder.value = "";
     this.archivePick.replaceChildren(placeholder, ...items.map((c) => el("option", undefined, c.name)));
     this.archivePick.value = "";
+    this.refreshArchiveDelete();
+  }
+
+  /** ✕ deletes the archive entry that is loaded in the editor. */
+  private refreshArchiveDelete(): void {
+    const name = this.nameTaken(this.archiveName) ? this.archiveName : "";
+    this.archiveDelete.classList.toggle("hidden", name === "");
+    this.archiveDelete.title = name ? `Delete "${name}" from the archive` : "";
+  }
+
+  private deleteFromArchive(): void {
+    const name = this.archiveName;
+    if (!this.nameTaken(name) || !window.confirm(`Delete "${name}" from the archive? Its versions stay in Script history.`)) return;
+    this.history.deleteName(name);
+    this.archiveName = "";
+    this.renderArchivePick();
+    this.hooks.toast(`DELETED "${name}"`);
   }
 
   private loadFromArchive(): void {

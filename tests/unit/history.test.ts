@@ -31,6 +31,17 @@ describe("History", () => {
     expect(h.named().map((c) => [c.name, h.source(c.hash)])).toEqual([["other", "Z"], ["mine", "Y"]]);
   });
 
+  it("deletes a name from the archive but keeps its versions", () => {
+    const h = new History(storage());
+    h.commit("X", { kind: "save", name: "mine" });
+    h.commit("Z", { kind: "save", name: "other" });
+    h.deleteName("mine");
+    expect(h.named().map((c) => c.name)).toEqual(["other"]);
+    expect(h.list().map((c) => h.source(c.hash))).toEqual(["Z", "X"]);
+    expect(h.commit("X", { kind: "save", name: "mine" })).not.toBeNull();
+    expect(h.named().map((c) => c.name)).toEqual(["mine", "other"]);
+  });
+
   it("survives a reload and migrates the old library", () => {
     const store = storage({ "codetd.library": JSON.stringify([{ name: "old", source: "def action(turret, enemies):\n    return wait(1)\n", savedAt: 5 }]) });
     expect(new History(store).named().map((c) => c.name)).toEqual(["old"]);

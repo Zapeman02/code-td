@@ -18,6 +18,8 @@ export interface Commit {
   stars?: [boolean, boolean, boolean];
   /** Saves only: the name given in the terminal. */
   name?: string;
+  /** Saves only: the name was deleted from the archive; the version stays in history. */
+  deleted?: true;
 }
 
 export interface CommitMeta {
@@ -46,7 +48,7 @@ export function hashCode(source: string): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-const sameLine = (c: Commit, meta: CommitMeta): boolean => (meta.kind === "save" ? c.kind === "save" && c.name === meta.name : c.kind !== "save" && c.type === meta.type);
+const sameLine = (c: Commit, meta: CommitMeta): boolean => (meta.kind === "save" ? c.kind === "save" && c.name === meta.name && !c.deleted : c.kind !== "save" && c.type === meta.type);
 
 /** Every deployed, saved and level-clearing version of the player's scripts, content-addressed. */
 export class History {
@@ -68,7 +70,14 @@ export class History {
   /** Latest commit per save name, newest first. */
   named(): Commit[] {
     const seen = new Set<string>();
-    return this.list().filter((c) => c.kind === "save" && c.name !== undefined && !seen.has(c.name) && seen.add(c.name) !== undefined);
+    return this.list().filter((c) => c.kind === "save" && c.name !== undefined && !c.deleted && !seen.has(c.name) && seen.add(c.name) !== undefined);
+  }
+
+  /** Takes a name out of the archive. Its versions stay in history; saving the name again starts it fresh. */
+  deleteName(name: string): void {
+    const data = this.read();
+    for (const c of data.commits) if (c.kind === "save" && c.name === name) c.deleted = true;
+    this.write(data);
   }
 
   /** Adds a commit unless the code equals the latest one on the same line (except level clears, which always mark a milestone). */
@@ -141,7 +150,8 @@ function isCommit(v: unknown): v is Commit {
     typeof c.time === "number" &&
     (c.type === undefined || (TURRET_TYPES as readonly unknown[]).includes(c.type)) &&
     (c.levelId === undefined || typeof c.levelId === "string") &&
-    (c.name === undefined || typeof c.name === "string")
+    (c.name === undefined || typeof c.name === "string") &&
+    (c.deleted === undefined || c.deleted === true)
   );
 }
 

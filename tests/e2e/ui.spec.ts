@@ -70,6 +70,15 @@ test("full UI loop", async ({ page }) => {
   await page.getByTestId("archive-checkout").click();
   await expect(page.getByTestId("archive")).toBeHidden();
   await expect(page.locator(".cm-content")).toContainText("# saved");
+  // ✕ deletes the loaded save from the archive; history keeps the version.
+  await expect(page.getByTestId("term-archive")).toContainText("test1");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByTestId("term-archive-delete").click();
+  await expect(page.getByTestId("term-archive")).toContainText("ARCHIVE EMPTY");
+  await expect(page.getByTestId("term-archive-delete")).toBeHidden();
+  await page.getByTestId("term-history").click();
+  await expect(page.getByTestId("archive")).toContainText("test1");
+  await page.getByTestId("archive-close").click();
   await page.getByTestId("term-cancel").click();
 
   await page.getByTestId("speed-3").click();
