@@ -2,6 +2,7 @@ import { AMMO } from "../data/ammo";
 import { TURRETS } from "../data/towers";
 import type { TurretType } from "../shared/codes";
 import { RELEASED_TURRETS, turretChapter } from "../data/levels";
+import { padlockIcon } from "./svg";
 import { drawTurretIcon } from "../render/sprites";
 import { computeStats } from "../sim/turret";
 import { button, el, setText, toggleClass } from "./dom";
@@ -59,7 +60,10 @@ export class Shop {
         ctx.scale(ICON_RES, ICON_RES);
         drawTurretIcon(ctx, type, 14, ICON_H / 2);
       }
-      card.append(icon, el("div", def.name.length > LONG_NAME ? "card-name long" : "card-name", def.name.toUpperCase()), el("div", "price", String(def.cost)));
+      const lock = el("div", "card-lock");
+      lock.dataset.testid = `card-lock-${type}`;
+      lock.append(padlockIcon(30), el("div", "card-lock-ch", `CHAPTER ${turretChapter(type)}`));
+      card.append(icon, el("div", def.name.length > LONG_NAME ? "card-name long" : "card-name", def.name.toUpperCase()), el("div", "price", String(def.cost)), lock);
       card.addEventListener("click", () => this.onPick(type));
       card.addEventListener("mouseenter", () => this.showTooltip(type, card));
       card.addEventListener("mouseleave", () => this.tooltip.classList.add("hidden"));

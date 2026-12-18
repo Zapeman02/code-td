@@ -1,7 +1,7 @@
 import { TURRETS, type UpgradeTier } from "../data/towers";
-import { starsAvailable, tierLock, type Progress } from "../save/progress";
+import { isTurretOpen, starsAvailable, tierLock, type Progress } from "../save/progress";
 import type { TurretType } from "../shared/codes";
-import { RELEASED_TURRETS } from "../data/levels";
+import { RELEASED_TURRETS, turretChapter } from "../data/levels";
 import { drawTurretIcon } from "../render/sprites";
 import { button, el } from "./dom";
 import { padlockIcon } from "./svg";
@@ -100,6 +100,13 @@ export class Workshop {
       paths.append(col);
     }
     box.append(paths);
+    if (!isTurretOpen(p, type)) {
+      box.classList.add("closed");
+      const lock = el("div", "ws-lock");
+      lock.dataset.testid = `ws-lock-${type}`;
+      lock.append(padlockIcon(56), el("div", "ws-lock-ch", `CHAPTER ${turretChapter(type)}`));
+      box.append(lock);
+    }
     return box;
   }
 

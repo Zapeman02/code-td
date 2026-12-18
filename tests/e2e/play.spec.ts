@@ -15,6 +15,14 @@ test("place turrets, run wave 1, earn water", async ({ page }) => {
   await canvas.click({ position: { x: 380, y: 400 } });
   await expect(page.getByTestId("hud-water")).toHaveText("250");
 
+  // Later turrets show a padlock with the chapter that hands them out.
+  await page.getByTestId("shop-next").click();
+  await expect(page.getByTestId("card-lock-missile")).toBeVisible();
+  await expect(page.getByTestId("card-lock-missile")).toHaveText("CHAPTER 2");
+  await page.screenshot({ path: "test-results/shop-locks.png" });
+  await page.getByTestId("shop-prev").click();
+  await expect(page.getByTestId("card-lock-gunner")).toBeHidden();
+
   await page.keyboard.press("3");
   await page.keyboard.press("Space");
   await expect(page.getByTestId("hud-wave")).toContainText("WAVE 01");
