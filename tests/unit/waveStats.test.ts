@@ -11,7 +11,9 @@ function playWave(enemies: { type: EnemyType; count: number; camo?: boolean }[],
     const p = world.path.pointAt(250);
     let id: number | undefined;
     for (let dy = 40; id === undefined && dy < 200; dy += 10) id = world.placeTurret(turret, p.x, p.y + dy).turretId ?? world.placeTurret(turret, p.x, p.y - dy).turretId;
-    world.getTurret(id!)!.width = 360;
+    const t = world.getTurret(id!)!;
+    t.angle = 0;
+    t.width = 360;
   }
   world.startWave();
   for (let i = 0; i < 100_000 && world.phase === "wave"; i++) world.step();
