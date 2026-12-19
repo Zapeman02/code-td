@@ -224,6 +224,15 @@ export const API_ENTRIES: readonly ApiEntry[] = [
     description: "Points at the road when the turret is placed or moved. Change it with AIM in the turret panel (free). scan() without angle= uses it, so one script fits turrets placed anywhere.",
     examples: ["return scan(Scan.hold, width=60)", "return scan(Scan.sweep, angle=turret.home + 30, arc=60)"],
   },
+  {
+    id: "turret.nearest_road",
+    group: "turret",
+    label: ".nearest_road",
+    signature: "turret.nearest_road",
+    summary: "The road point closest to the turret, as (x, y).",
+    description: "Follows the turret when it is moved. AIM does not change it. Pass it to fire() to keep shooting the road, for example to lay barricades.",
+    examples: ["return fire(turret.nearest_road)", "x, y = turret.nearest_road"],
+  },
   { id: "turret.type", group: "turret", label: ".type", signature: "turret.type", summary: 'Turret type: "gunner", "cannon", "sniper", "cryo", "missile", "purifier", "barricade", "radar" or "spotter".', description: "Lets one script handle several turret types.", examples: ['if turret.type == "cannon":\n    return fire(enemies[0], ammo=Ammo.explosive)'] },
   { id: "turret.level", group: "turret", label: ".level", signature: "turret.level", summary: "Upgrade tiers bought, both paths together (0 – 5).", description: "Increases when you buy upgrades.", examples: ["if turret.level >= 2: ..."] },
   {

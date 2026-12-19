@@ -20,7 +20,7 @@ function enemy(id: number): DecisionEnemy {
 }
 
 function request(turretId: number): DecisionRequest {
-  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, home: 0, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies: [enemy(5), enemy(6)] };
+  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, home: 0, road: { x: 0, y: 0 }, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies: [enemy(5), enemy(6)] };
 }
 
 function inAction(body: string, before = ""): string {

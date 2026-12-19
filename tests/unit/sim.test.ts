@@ -44,6 +44,13 @@ describe("turret home direction", () => {
     expect(road.aimFrom(400, 400)).toBe(270);
     expect(road.aimFrom(30, 220)).toBe(90);
     expect(road.aimFrom(-100, 200)).toBe(45);
+    expect(road.aimFrom(-100, 250)).toBe(27);
+  });
+
+  it("finds the closest road point", () => {
+    expect(road.nearestPoint(400, 200)).toEqual({ x: 400, y: 300 });
+    expect(road.nearestPoint(-100, 250)).toEqual({ x: 0, y: 300 });
+    expect(road.nearestPoint(900, 350)).toEqual({ x: 800, y: 300 });
   });
 
   it("is set on placement, kept by AIM for free, and reset by a move", () => {
@@ -60,6 +67,25 @@ describe("turret home direction", () => {
     expect(world.aimTurret(id, Number.NaN).ok).toBe(false);
     expect(world.moveTurret(id, 600, 100).ok).toBe(true);
     expect(t.home).toBe(world.path.aimFrom(600, 100));
+  });
+
+  it("sends the brain the road point closest to the turret, wherever it stands", () => {
+    const { brain, world } = setup();
+    world.water = 5000;
+    const roads: { x: number; y: number }[] = [];
+    brain.decideFn = (req) => {
+      roads.push(req.road);
+      return { kind: "wait", seconds: 0.05 };
+    };
+    const id = world.placeTurret("gunner", 250, 230).turretId as number;
+    world.aimTurret(id, 0);
+    startEmptyWave(world);
+    world.step();
+    expect(roads.at(-1)).toEqual(world.path.nearestPoint(250, 230));
+    world.moveTurret(id, 600, 100);
+    for (let i = 0; i < 10; i++) world.step();
+    expect(roads.at(-1)).toEqual(world.path.nearestPoint(600, 100));
+    expect(roads.at(-1)).not.toEqual(world.path.nearestPoint(250, 230));
   });
 });
 

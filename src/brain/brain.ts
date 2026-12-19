@@ -34,6 +34,8 @@ export interface DecisionRequest {
   angle: number;
   /** Turret's home direction (degrees): scan() without angle= aims here. */
   home: number;
+  /** Road point closest to the turret: turret.nearest_road. */
+  road: Point;
   heat: number;
   /** Heat removed per second (COOLING upgrades). */
   cooling: number;

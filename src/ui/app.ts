@@ -32,6 +32,7 @@ import { SettingsPanel } from "./settingsPanel";
 import { StatsPanel } from "./statsPanel";
 import { recordWave, StatsStore, type PlayerStats } from "../save/stats";
 import { BACKUP_EVERY, BackupStore, exportSave, importSave, saveFileName, storageAtRisk } from "../save/saveFile";
+import { MirrorStorage } from "../save/mirrorStorage";
 import { Shop } from "./shop";
 import { SidebarLog } from "./sidebarLog";
 import { Terminal } from "./terminal";
@@ -55,20 +56,22 @@ export class App {
   private path = new Path(this.map.path);
   private readonly client = new GameClient();
   private readonly logs = new LogStore();
-  private readonly history = new History(window.localStorage);
-  private readonly saves = new SaveStore(window.localStorage);
-  private readonly progressStore = new ProgressStore(window.localStorage);
+  /** All saved data goes through here: it survives browsers that wipe storage while the tab is open. */
+  private readonly storage = new MirrorStorage(window.localStorage);
+  private readonly history = new History(this.storage);
+  private readonly saves = new SaveStore(this.storage);
+  private readonly progressStore = new ProgressStore(this.storage);
   private progress = this.progressStore.load();
-  private readonly statsStore = new StatsStore(window.localStorage);
+  private readonly statsStore = new StatsStore(this.storage);
   private playerStats = this.statsStore.load();
-  private readonly backupStore = new BackupStore(window.localStorage);
+  private readonly backupStore = new BackupStore(this.storage);
   /** The endless record celebration shows once per run. */
   private recordShown = false;
   /** A level is on screen: the menu pauses it instead of leaving it. */
   private inLevel = false;
   /** Pause state to restore when the menu's continue resumes a paused level; null when nothing is paused by the menu. */
   private resumePaused: boolean | null = null;
-  private readonly settingsStore = new SettingsStore(window.localStorage);
+  private readonly settingsStore = new SettingsStore(this.storage);
   private settings = this.settingsStore.load();
   private pendingSave: SaveState | null = null;
   private readonly ui: RenderUi = { selectedId: null, placement: null, aim: null, showAllCones: false };
@@ -351,7 +354,7 @@ export class App {
   private exportSave(): void {
     this.backupStore.write({ ...this.backupStore.load(), clears: 0 });
     const link = el("a");
-    link.href = URL.createObjectURL(new Blob([exportSave(window.localStorage)], { type: "application/json" }));
+    link.href = URL.createObjectURL(new Blob([exportSave(this.storage)], { type: "application/json" }));
     link.download = saveFileName();
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);

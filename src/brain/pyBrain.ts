@@ -15,7 +15,7 @@ import type {
 import { AMMO_TYPES, HOOK_IDS, SCAN_MODES, TURRET_TYPES } from "../shared/codes";
 import type { UnlockKey } from "../shared/codes";
 
-const HEADER = 12;
+const HEADER = 14;
 const ENEMY_FIELDS = 11;
 const RESULT_FIELDS = 9;
 /** Added to the scan mode code for counter-clockwise scans. */
@@ -167,6 +167,8 @@ function encode(requests: readonly DecisionRequest[]): Float64Array {
     buf[i++] = r.y;
     buf[i++] = r.angle;
     buf[i++] = r.home;
+    buf[i++] = r.road.x;
+    buf[i++] = r.road.y;
     buf[i++] = r.missile ? r.missile.fuel : r.heat;
     buf[i++] = r.missile ? r.missile.id : r.cooling;
     buf[i++] = r.tiers[0];

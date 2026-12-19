@@ -1143,6 +1143,7 @@ export class World {
       y: t.y,
       angle: t.angle,
       home: t.home,
+      road: this.path.nearestPoint(t.x, t.y),
       heat: t.heat,
       cooling: COOLING_LEVELS[t.coolLevel].rate,
       tiers: t.tiers,

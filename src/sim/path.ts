@@ -80,9 +80,14 @@ export class Path {
     return along;
   }
 
+  nearestPoint(x: number, y: number): Pt {
+    const p = this.pointAt(this.project(x, y));
+    return { x: p.x, y: p.y };
+  }
+
   /** The whole-degree direction from (x, y) to the closest point on the road. */
   aimFrom(x: number, y: number): number {
-    const p = this.pointAt(this.project(x, y));
+    const p = this.nearestPoint(x, y);
     return normAngle(Math.round(angleTo(x, y, p.x, p.y)));
   }
 

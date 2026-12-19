@@ -11,7 +11,7 @@ function enemy(id: number, over: Partial<DecisionEnemy> = {}): DecisionEnemy {
 }
 
 function request(turretId: number, enemies: DecisionEnemy[] = []): DecisionRequest {
-  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, home: 0, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies };
+  return { turretId, type: "gunner", x: 0, y: 0, angle: 0, home: 0, road: { x: 0, y: 0 }, heat: 0, cooling: 10, tiers: [1, 0], hook: null, enemies };
 }
 
 function run(source: string, enemies: DecisionEnemy[] = [enemy(7)], budget = 1000) {
@@ -235,6 +235,14 @@ describe("PyBrain", () => {
       const { decisions, logs } = brain.decide([{ ...request(1), home: 135 }]);
       expect(logs[0].text).toBe("135.0");
       expect(decisions[0].action).toMatchObject({ kind: "scan", angle: 135, width: 60 });
+    });
+
+    it("turret.nearest_road is the road point it gets, and fire() takes it", () => {
+      const src = "def action(turret, enemies):\n    print(turret.nearest_road)\n    return fire(turret.nearest_road)\n";
+      expect(brain.install(1, src, 1000)).toEqual([]);
+      const { decisions, logs } = brain.decide([{ ...request(1), road: { x: 120, y: 340.5 } }]);
+      expect(logs[0].text).toBe("(120.0, 340.5)");
+      expect(decisions[0].action).toMatchObject({ kind: "fire", target: { x: 120, y: 340.5 } });
     });
 
     it("turret.has() reflects bought tiers", () => {

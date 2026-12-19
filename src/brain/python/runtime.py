@@ -22,7 +22,7 @@ FUNC_UNLOCK = {"predict": "predictor"}
 FIRE_KW_UNLOCK = {"rate": "thermal"}
 UNLOCK_NAMES = {"health": "Health Sensor", "traits": "Trait Scanner", "tracking": "Tracking",
                 "thermal": "Thermal Sensor", "memory": "Memory Module", "predictor": "Predictor"}
-BASE_ATTRS = {"id", "x", "y", "angle", "home", "type", "level", "has", "fuel"}
+BASE_ATTRS = {"id", "x", "y", "angle", "home", "nearest_road", "type", "level", "has", "fuel"}
 SAFE_METHODS = {"append", "pop", "insert", "remove", "index", "count", "sort", "reverse", "copy", "clear",
                 "get", "keys", "values", "items", "setdefault", "update", "add", "discard",
                 "lower", "upper", "startswith", "endswith", "strip", "split"}
@@ -256,14 +256,15 @@ class Enemy:
 
 
 class Turret:
-    __slots__ = ("id", "x", "y", "angle", "home", "type", "level", "_heat", "_cooling", "_memory", "_owned")
+    __slots__ = ("id", "x", "y", "angle", "home", "nearest_road", "type", "level", "_heat", "_cooling", "_memory", "_owned")
 
-    def __init__(self, id, x, y, angle, home, type, tiers, heat, cooling, memory):
+    def __init__(self, id, x, y, angle, home, nearest_road, type, tiers, heat, cooling, memory):
         self.id = id
         self.x = x
         self.y = y
         self.angle = angle
         self.home = home
+        self.nearest_road = nearest_road
         self.type = type
         self.level = tiers[0] + tiers[1]
         self._heat = heat
@@ -745,10 +746,10 @@ def decide(buf, n_turrets):
     logs = []
     pos = 0
     for _ in range(int(n_turrets)):
-        tid, x, y, angle, home, heat, cooling, tier_a, tier_b, type_code, hook_code, n = data[pos:pos + 12]
+        tid, x, y, angle, home, road_x, road_y, heat, cooling, tier_a, tier_b, type_code, hook_code, n = data[pos:pos + 14]
         tid, n, hook_code = int(tid), int(n), int(hook_code)
         hook = HOOKS[hook_code - 1] if hook_code > 0 else None
-        pos += 12
+        pos += 14
         enemies = []
         for k in range(n):
             e = data[pos + k * 11:pos + k * 11 + 11]
@@ -769,7 +770,7 @@ def decide(buf, n_turrets):
             # For guide() heat carries the missile's fuel and cooling its id.
             turret = Missile(int(cooling), x, y, angle, heat)
         else:
-            turret = Turret(tid, x, y, angle, home, TURRET_TYPES[int(type_code)], (int(tier_a), int(tier_b)), heat, cooling,
+            turret = Turret(tid, x, y, angle, home, (road_x, road_y), TURRET_TYPES[int(type_code)], (int(tier_a), int(tier_b)), heat, cooling,
                             slot.memory)
         _ops[:] = [0, slot.budget]
         _home[0] = home
