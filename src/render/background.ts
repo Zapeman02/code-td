@@ -139,6 +139,39 @@ function drawRoad(ctx: CanvasRenderingContext2D, map: MapDef): void {
   ctx.globalAlpha = 1;
 }
 
+const ENTRY_INSET = 45;
+
+/** Arrow on the road where enemies enter the map, pointing the way they travel. */
+function drawEntryArrow(ctx: CanvasRenderingContext2D, map: MapDef): void {
+  const path = new Path(map.path);
+  let d = 0;
+  for (; d < path.length; d += 2) {
+    const p = path.pointAt(d);
+    if (p.x >= 0 && p.y >= 0 && p.x <= map.width && p.y <= map.height) break;
+  }
+  const { x, y, angle } = path.pointAt(Math.min(d + ENTRY_INSET, path.length));
+  const s = map.pathWidth * 0.35;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(s, 0);
+  ctx.lineTo(-s * 0.4, -s);
+  ctx.lineTo(-s * 0.4, -s * 0.45);
+  ctx.lineTo(-s * 1.3, -s * 0.45);
+  ctx.lineTo(-s * 1.3, s * 0.45);
+  ctx.lineTo(-s * 0.4, s * 0.45);
+  ctx.lineTo(-s * 0.4, s);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(240, 214, 160, 0.75)";
+  ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(71, 49, 27, 0.8)";
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawRock(ctx: CanvasRenderingContext2D, rnd: () => number, cx: number, cy: number, size: number): void {
   const n = 7;
   const pts: number[] = [];
@@ -323,6 +356,7 @@ export function renderBackground(map: MapDef, dpr = window.devicePixelRatio || 1
 
   drawPools(ctx, map);
   drawRoad(ctx, map);
+  drawEntryArrow(ctx, map);
 
   const rnd = mulberry32(map.seed);
   const path = new Path(map.path);

@@ -274,6 +274,8 @@ export class App {
       this.applySettings();
       this.openWorldMap();
       if (!this.progressStore.exists()) this.welcome();
+      const devLevel = import.meta.env.DEV ? levelById(new URLSearchParams(window.location.search).get("level") ?? "") : undefined;
+      if (devLevel) this.startLevel(devLevel);
     };
     this.client.onSave = (s) => this.saves.write(s);
     this.client.onDeployed = (id, source) => {

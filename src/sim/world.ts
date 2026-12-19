@@ -89,13 +89,13 @@ const SHOTGUN_SPREAD = 70;
 const HOOK_HOLD_RETRY = 0.5;
 const BOMBLET_DISTANCE = 35;
 const BOMBLET_SPLASH = 22;
-const BOMBLET_DAMAGE_MUL = 0.5;
+export const BOMBLET_DAMAGE_MUL = 0.5;
 const BOMBLET_SPEED = 200;
 /** px between a targeted enemy's front and the barricade put down for it. */
 const BARRICADE_AHEAD = 40;
 /** An enemy whose front is this close behind a barricade is pressed against it. */
 const BARRICADE_DEPTH = 6;
-/** Barricade hit points an enemy chews per second: a base plus a share of its max HP. */
+/** Barricade hit points each pressed enemy chews per second: a base plus a share of its max HP. */
 const CHEW_BASE = 2;
 const CHEW_PER_HP = 0.25;
 /** Spike damage is dealt in ticks, not every step. */
@@ -845,16 +845,15 @@ export class World {
       b.spikeLeft -= DT;
       const spikeTick = b.spikeLeft <= 0;
       if (spikeTick) b.spikeLeft += SPIKE_TICK;
-      // Only the toughest enemy at the barricade chews on it; the rest queue behind.
-      let chewer: Enemy | null = null;
+      let chew = 0;
       for (const e of this.enemies) {
         if (!e.alive || e.dist >= b.dist || e.dist + e.def.radius < b.dist - BARRICADE_DEPTH) continue;
         e.auraSlow = 0;
         if (b.killZone) e.trapped = true;
-        if (!chewer || e.maxHp > chewer.maxHp) chewer = e;
+        chew += CHEW_BASE + e.maxHp * CHEW_PER_HP;
         if (spikeTick && b.spikeDps > 0) this.hitEnemy(e, b.spikeDps * SPIKE_TICK, p.ammo, 1, 0, p.owner);
       }
-      if (chewer) b.hp -= (CHEW_BASE + chewer.maxHp * CHEW_PER_HP) * DT;
+      b.hp -= chew * DT;
       if (b.hp <= 0) this.breakBarricade(p);
     }
   }

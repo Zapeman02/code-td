@@ -82,6 +82,8 @@ interface ChapterSpec {
   /** Wave threat multiplier for the chapter's first level. */
   size: number;
   hpMul: number;
+  /** The boss level's extra enemy hit points, for chapters whose boss level comes out easy. */
+  bossHpMul?: number;
   /** Levels (0-based) whose map or draw came out too hard: they get fewer enemies. */
   easier?: readonly number[];
   /** Share of groups that get camo on top of their own traits. */
@@ -90,13 +92,13 @@ interface ChapterSpec {
 
 const CHAPTERS: readonly ChapterSpec[] = [
   { chapter: 3, prefix: "a", theme: "ash", unlock: "purifier", names: ["Cinder Gate", "Soot Road", "Ember Run", "Black Drift", "Smoke Line", "The Ash Baron"],
-    pool: ["basic", "fast", "shielded", "splitter", "armored"], startWater: 2000, size: 1.1, hpMul: 1.1 },
+    pool: ["basic", "fast", "shielded", "splitter", "armored"], startWater: 2000, size: 1.1, hpMul: 1.6 },
   { chapter: 4, prefix: "r", theme: "rust", unlock: "missile", names: ["Red Mouth", "Oxide Pass", "Scrap Gulch", "Iron Teeth", "Rust Falls", "The Scrap Tyrant"],
-    pool: ["basic", "fast", "splitter", "shielded", "regen"], startWater: 2200, size: 1.2, hpMul: 1.2, easier: [2] },
+    pool: ["basic", "fast", "splitter", "shielded", "regen"], startWater: 2200, size: 1.2, hpMul: 2.1, bossHpMul: 1.1, easier: [2] },
   { chapter: 5, prefix: "g", theme: "glass", unlock: "radar_dish", names: ["Shard Field", "Mirror Flats", "Prism Road", "Glare Basin", "Crystal Wash", "The Glass Ghost"],
-    pool: ["fast", "runner", "regen", "runner", "armored"], startWater: 2400, size: 1.2, hpMul: 1.3, easier: [0, 1, 3, 5], camo: 0.3 },
+    pool: ["fast", "runner", "regen", "runner", "armored"], startWater: 2400, size: 1.2, hpMul: 2.45, bossHpMul: 1.6, easier: [0, 1, 3, 5], camo: 0.3 },
   { chapter: 6, prefix: "t", theme: "toxic", unlock: "spotter", names: ["Sludge Gate", "Bile Run", "Fume Pits", "Rot Basin", "Acid Line", "The Last Warlord"],
-    pool: ["shielded", "splitter", "runner", "regen", "armored"], startWater: 2600, size: 1.2, hpMul: 1.4, easier: [0, 4, 5], camo: 0.3 },
+    pool: ["shielded", "splitter", "runner", "regen", "armored"], startWater: 2600, size: 1.2, hpMul: 2.5, bossHpMul: 1.2, easier: [0, 4, 5], camo: 0.3 },
 ];
 
 /** Pools per level in a chapter: some levels leave little room to build. */
@@ -190,7 +192,7 @@ function generatedChapter(spec: ChapterSpec): LevelDef[] {
   return spec.names.map((name, i) => ({
     ...make(`${spec.prefix}${i + 1}`, name, 0, spec.startWater + i * 100, i === 0 ? [spec.unlock] : [], 22 + i * 2, CHAPTER_NODES[i], chapterWaves(spec, i)),
     map: generateMap(spec.chapter * 100 + i * 7 + 3, { theme: spec.theme, style: MAP_STYLES[(i + spec.chapter) % MAP_STYLES.length], pools: CHAPTER_POOLS[i] }),
-    hpMul: spec.hpMul,
+    hpMul: spec.hpMul * (i === spec.names.length - 1 ? (spec.bossHpMul ?? 1) : 1),
   }));
 }
 
@@ -199,13 +201,13 @@ const level2 = levelIn(2);
 
 export const LEVELS: readonly LevelDef[] = [
   ...lengthened([
-  level("l1", "First Light", 0, 550, [], 6, { x: 470, y: 610 }, [
+  { ...level("l1", "First Light", 0, 550, [], 6, { x: 470, y: 610 }, [
     [g("basic", 8, 1.0)],
     [g("basic", 12, 0.8)],
     [g("basic", 10, 0.8), g("fast", 3, 1.0, 5)],
     [g("basic", 16, 0.6), g("fast", 5, 0.8, 4)],
     [g("fast", 10, 0.6), g("basic", 14, 0.5, 3)],
-  ]),
+  ]), hpMul: 1.1 },
   level("l2", "Scav Run", 1, 550, ["health"], 8, { x: 610, y: 500 }, [
     [g("basic", 12, 0.8)],
     [g("fast", 8, 0.8), g("basic", 10, 0.6, 3)],
@@ -271,14 +273,14 @@ export const LEVELS: readonly LevelDef[] = [
     [g("armored", 20, 0.5), g("splitter", 12, 0.6, 4)],
     [g("armored", 25, 0.4), g("shielded", 25, 0.35, 3), g("runner", 10, 0.5, 6, true)],
   ]),
-  level2("m2", "Brine Run", 5, 2200, [], 22, { x: 610, y: 470 }, [
+  { ...level2("m2", "Brine Run", 5, 2200, [], 22, { x: 610, y: 470 }, [
     [g("basic", 30, 0.3), g("fast", 12, 0.4, 4)],
     [g("runner", 13, 0.5, 0, true), g("fast", 20, 0.3, 3)],
     [g("splitter", 6, 1.0), g("regen", 4, 1.2, 4)],
     [g("shielded", 14, 0.55), g("armored", 6, 0.9, 4)],
     [g("splitter", 8, 0.9), g("shielded", 16, 0.45, 3), g("regen", 4, 1.1, 6)],
     [g("regen", 10, 0.8), g("armored", 12, 0.6, 3)],
-  ]),
+  ]), hpMul: 1.1 },
   level2("m3", "Crust Line", 6, 2000, [], 24, { x: 770, y: 600 }, [
     [g("splitter", 8, 0.8), g("basic", 20, 0.35, 3)],
     [g("fast", 35, 0.2), g("splitter", 6, 0.8, 4)],
@@ -287,14 +289,14 @@ export const LEVELS: readonly LevelDef[] = [
     [g("shielded", 28, 0.35), g("splitter", 12, 0.55, 3)],
     [g("splitter", 18, 0.5), g("armored", 15, 0.55, 3), g("fast", 25, 0.2, 6)],
   ]),
-  level2("m4", "White Out", 4, 2200, [], 24, { x: 900, y: 440 }, [
+  { ...level2("m4", "White Out", 4, 2200, [], 24, { x: 900, y: 440 }, [
     [g("runner", 10, 0.6, 0, true), g("basic", 25, 0.3, 3)],
     [g("runner", 13, 0.5, 0, true), g("shielded", 15, 0.5, 4)],
     [g("regen", 14, 0.6), g("runner", 17, 0.35, 3, true)],
     [g("runner", 17, 0.4, 0, true), g("armored", 12, 0.6, 3)],
     [g("runner", 23, 0.3, 0, true), g("splitter", 14, 0.5, 3)],
     [g("runner", 30, 0.25, 0, true), g("armored", 20, 0.4, 3), g("regen", 14, 0.6, 6)],
-  ]),
+  ]), hpMul: 1.2 },
   level2("m5", "Reed Hunt", 6, 2400, [], 26, { x: 1060, y: 560 }, [
     [g("regen", 6, 1.1), g("armored", 6, 0.9, 3)],
     [g("regen", 10, 0.8), g("shielded", 16, 0.45, 3)],
@@ -303,14 +305,14 @@ export const LEVELS: readonly LevelDef[] = [
     [g("boss", 1, 1), g("armored", 8, 0.8, 3)],
     [g("armored", 20, 0.45), g("regen", 14, 0.6, 3), g("shielded", 20, 0.4, 6)],
   ]),
-  level2("m6", "The Salt King", 5, 3200, [], 28, { x: 1100, y: 300 }, [
+  { ...level2("m6", "The Salt King", 5, 3200, [], 28, { x: 1100, y: 300 }, [
     [g("armored", 12, 0.6), g("runner", 4, 0.6, 3, true)],
     [g("splitter", 10, 0.75), g("regen", 8, 0.8, 3)],
     [g("regen", 12, 0.6), g("shielded", 14, 0.5, 4)],
     [g("fast", 45, 0.18), g("armored", 15, 0.55, 3)],
     [g("regen", 16, 0.55), g("runner", 12, 0.5, 3, true), g("splitter", 12, 0.65, 5)],
     [g("boss", 1, 1), g("armored", 18, 0.5, 3), g("regen", 14, 0.6, 5)],
-  ]),
+  ]), hpMul: 1.55 },
   ], AREA_2_COUNT_MUL),
   ...generatedChapter(CHAPTERS[0]),
   ...generatedChapter(CHAPTERS[1]),
