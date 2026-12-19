@@ -121,7 +121,7 @@ export class TurretPanel {
     paths.append(this.columns[0].root, this.columns[1].root);
     this.cpuBtn = button("", "btn-cpu", () => this.actions.upgradeCpu(this.currentId));
     this.coolBtn = button("", "btn-cooling", () => this.actions.upgradeCooling(this.currentId));
-    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId));
+    const edit = button("EDIT CODE", "btn-edit", () => this.actions.edit(this.currentId), "btn edit wide");
     const aim = button("AIM · FREE", "btn-aim", () => this.actions.aim(this.currentId));
     aim.title = "Click the map to set the home direction. scan() without angle= uses it (turret.home).";
     this.sellBtn = button("", "btn-sell", () => this.actions.sell(this.currentId), "btn sell");

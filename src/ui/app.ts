@@ -4,7 +4,7 @@ import { GameClient } from "../game/client";
 import { canPlaceClient } from "../game/placement";
 import { ENDLESS, LEVELS, dailyLevel, turretChapter, introducesCamo, levelById, levelMap, newEnemies, nextLevel, practiceLevel, type LevelDef } from "../data/levels";
 import { MAPS } from "../data/maps";
-import { DEFAULT_WIDTH, TURRETS, TURRET_RADIUS } from "../data/towers";
+import { TURRETS, TURRET_RADIUS } from "../data/towers";
 import { Renderer, type RenderUi } from "../render/renderer";
 import { History } from "../save/history";
 import { isLevelOpen, markSeen, recordCode, recordResult, ProgressStore, tierUnlocks, unlockTier, unlocksFor } from "../save/progress";
@@ -823,7 +823,7 @@ export class App {
     const type = moving?.type ?? this.placeType;
     if (type && mouse && snap) {
       const others = moving ? snap.turrets.filter((t) => t !== moving) : snap.turrets;
-      const angle = this.path.aimFrom(mouse.x, mouse.y, TURRETS[type].baseRange, DEFAULT_WIDTH);
+      const angle = this.path.aimFrom(mouse.x, mouse.y);
       this.ui.placement = { type, x: mouse.x, y: mouse.y, angle, valid: canPlaceClient(this.map, this.path, others, mouse.x, mouse.y) };
     } else {
       this.ui.placement = null;

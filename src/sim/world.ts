@@ -264,7 +264,7 @@ export class World {
   }
 
   private autoAim(t: Turret): number {
-    return this.path.aimFrom(t.x, t.y, t.range, DEFAULT_WIDTH);
+    return this.path.aimFrom(t.x, t.y);
   }
 
   upgradeTurret(id: number, path: 0 | 1): CommandResult {

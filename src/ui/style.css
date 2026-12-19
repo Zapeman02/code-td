@@ -115,6 +115,8 @@ button:disabled { cursor: default; }
 .panel-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .panel-buttons .btn { font-size: 13px; letter-spacing: 1px; padding: 7px 4px; }
 .panel-buttons .btn.wide { grid-column: span 2; }
+.panel-buttons .btn.edit { background: var(--amber); color: #120c05; border-color: var(--amber); font-weight: bold; font-size: 15px; letter-spacing: 3px; padding: 9px 4px; box-shadow: 0 0 10px #ffb54766; }
+.panel-buttons .btn.edit:hover:not(:disabled) { background: #ffc871; }
 
 .backdrop { position: absolute; left: 0; top: 0; width: 1000px; height: 720px; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; }
 .modal { width: 600px; max-height: 620px; display: flex; flex-direction: column; padding: 14px 16px; }
